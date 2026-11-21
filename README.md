@@ -139,7 +139,7 @@ Every function has a docstring with its units. `help(module)` lists them all.
   <img alt="" src="assets/readme/divider-light.svg" width="100%">
 </picture>
 
-## For engineers
+## For Engineers
 
 <details>
 <summary><b>Module reference</b></summary>
