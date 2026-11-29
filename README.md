@@ -9,7 +9,7 @@
 <br>
 
 [![tests](https://github.com/Haneet10/Mech-Lab/actions/workflows/tests.yml/badge.svg)](https://github.com/Haneet10/Mech-Lab/actions/workflows/tests.yml)
-![Python 3.9–3.12](https://img.shields.io/badge/python-3.9%E2%80%933.12-3d5a78?labelColor=1f2328)
+![Python 3.10–3.13](https://img.shields.io/badge/python-3.10%E2%80%933.13-3d5a78?labelColor=1f2328)
 ![License: MIT](https://img.shields.io/badge/license-MIT-3d5a78?labelColor=1f2328)
 
 <a href="https://haneet10.github.io/Mech-Lab/"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/cta-dark.svg"><img alt="Open the live playground" src="assets/readme/cta-light.svg" width="300"></picture></a>
@@ -80,7 +80,7 @@ python examples/example_thermal_expansion.py
 python -m mech_toolkit.gui
 ```
 
-Needs Python 3.9 or newer, numpy and matplotlib. The desktop app also needs Tkinter, which comes with the standard Python installer on Windows and macOS.
+Needs Python 3.10 or newer, numpy and matplotlib. The desktop app also needs Tkinter, which comes with the standard Python installer on Windows and macOS.
 
 <details>
 <summary><b>More examples</b>: gears, buckling, bearings, stress</summary>
@@ -186,7 +186,7 @@ pip install -e ".[dev]"
 pytest tests/ -v
 ```
 
-Each formula-based function is checked against a hand-calculated value, not just run to see that it doesn't crash. CI runs the suite and every example on Python 3.9 through 3.12 for each push and pull request.
+Each formula-based function is checked against a hand-calculated value, not just run to see that it doesn't crash. CI runs the suite and every example on Python 3.10 through 3.13 for each push and pull request.
 
 </details>
 

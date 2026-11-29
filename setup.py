@@ -19,7 +19,7 @@ setup(
     extras_require={
         "dev": ["pytest>=7.0"],
     },
-    python_requires=">=3.9",
+    python_requires=">=3.10",
     classifiers=[
         "Programming Language :: Python :: 3",
         "License :: OSI Approved :: MIT License",
