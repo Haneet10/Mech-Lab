@@ -167,3 +167,21 @@ def test_add_material():
     materials_database.add_material(custom)
     fetched = materials_database.get_material("Test Alloy X")
     assert fetched.yield_strength == 200e6
+
+
+def test_life_exponent_ball_and_roller():
+    assert bearing_life.life_exponent("ball") == 3.0
+    assert math.isclose(bearing_life.life_exponent(" Roller "), 10.0 / 3.0)
+
+
+@pytest.mark.parametrize("C", [0, -5000])
+def test_bearing_l10_rejects_non_positive_rating(C):
+    with pytest.raises(ValueError, match="dynamic_load_rating"):
+        bearing_life.bearing_l10_life(C, 2000)
+
+
+def test_required_rating_rejects_bad_inputs():
+    with pytest.raises(ValueError, match="equivalent_load"):
+        bearing_life.required_dynamic_load_rating(0, 125)
+    with pytest.raises(ValueError, match="target_l10"):
+        bearing_life.required_dynamic_load_rating(2000, -1)

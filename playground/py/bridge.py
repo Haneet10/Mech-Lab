@@ -284,7 +284,7 @@ def bearing(args):
         "years_24h": r.l10_hours / (24 * 365),
         "curve_P": loads,
         "curve_h": curve,
-        "exponent": 3.0 if kind == "ball" else 10.0 / 3.0,
+        "exponent": bearing_life.life_exponent(kind),
     }
 
 

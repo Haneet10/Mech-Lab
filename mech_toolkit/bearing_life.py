@@ -19,6 +19,19 @@ class BearingLifeResult:
     l10_hours: float = None  # hours, only if speed was provided
 
 
+def life_exponent(bearing_type: str) -> float:
+    """
+    Load-life exponent p from ISO 281: 3 for ball bearings (point
+    contact) and 10/3 for roller bearings (line contact).
+    """
+    kind = bearing_type.lower().strip()
+    if kind == "ball":
+        return 3.0
+    if kind == "roller":
+        return 10.0 / 3.0
+    raise ValueError(f"bearing_type must be 'ball' or 'roller', got {bearing_type!r}")
+
+
 def bearing_l10_life(dynamic_load_rating: float, equivalent_load: float,
                       bearing_type: str = "ball", speed_rpm: float = None) -> BearingLifeResult:
     """
@@ -32,14 +45,10 @@ def bearing_l10_life(dynamic_load_rating: float, equivalent_load: float,
 
     Reference: ISO 281, basic rating life.
     """
-    bearing_type = bearing_type.lower().strip()
-    if bearing_type == "ball":
-        p = 3.0
-    elif bearing_type == "roller":
-        p = 10.0 / 3.0
-    else:
-        raise ValueError("bearing_type must be 'ball' or 'roller'")
+    p = life_exponent(bearing_type)
 
+    if dynamic_load_rating <= 0:
+        raise ValueError("dynamic_load_rating must be positive.")
     if equivalent_load <= 0:
         raise ValueError("equivalent_load must be positive.")
 
@@ -58,12 +67,11 @@ def required_dynamic_load_rating(equivalent_load: float, target_l10_millions_rev
     Rearranges the L10 equation to solve for the dynamic load rating
     C a bearing needs in order to hit a target L10 life.
     """
-    bearing_type = bearing_type.lower().strip()
-    if bearing_type == "ball":
-        p = 3.0
-    elif bearing_type == "roller":
-        p = 10.0 / 3.0
-    else:
-        raise ValueError("bearing_type must be 'ball' or 'roller'")
+    p = life_exponent(bearing_type)
+
+    if equivalent_load <= 0:
+        raise ValueError("equivalent_load must be positive.")
+    if target_l10_millions_rev <= 0:
+        raise ValueError("target_l10_millions_rev must be positive.")
 
     return equivalent_load * (target_l10_millions_rev ** (1.0 / p))
