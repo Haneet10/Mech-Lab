@@ -75,14 +75,36 @@ def test_ideal_gas_law_round_trip():
 
 
 def test_conduction_heat_transfer():
-    Q = thermodynamics.conduction_heat_transfer(k=50, area=0.01, delta_t=100, thickness=0.005) \
-        if False else thermodynamics.conduction_heat_transfer(50, 0.01, 100, 0.005)
+    Q = thermodynamics.conduction_heat_transfer(
+        thermal_conductivity=50, area=0.01, delta_t=100, thickness=0.005)
     assert math.isclose(Q, 50 * 0.01 * 100 / 0.005, rel_tol=1e-9)
 
 
 def test_convection_heat_transfer():
     Q = thermodynamics.convection_heat_transfer(25, 0.5, 40)
     assert math.isclose(Q, 25 * 0.5 * 40, rel_tol=1e-9)
+
+
+def test_thermal_resistances_match_direct_heat_rates():
+    # R = dT / Q, so each resistance must agree with its direct formula
+    k, h, area, thickness, dT = 50.0, 25.0, 0.01, 0.005, 100.0
+    R_cond = thermodynamics.thermal_resistance_conduction(thickness, k, area)
+    R_conv = thermodynamics.thermal_resistance_convection(h, area)
+    assert math.isclose(dT / R_cond,
+                        thermodynamics.conduction_heat_transfer(k, area, dT, thickness),
+                        rel_tol=1e-12)
+    assert math.isclose(dT / R_conv,
+                        thermodynamics.convection_heat_transfer(h, area, dT),
+                        rel_tol=1e-12)
+
+
+def test_plane_wall_with_convection_in_series():
+    # 10 mm steel plate (k = 50) with h = 25 on one face, 1 m^2, 80 K overall.
+    # Series network: R_total = L/(kA) + 1/(hA) = 0.0002 + 0.04 = 0.0402 K/W
+    R_total = (thermodynamics.thermal_resistance_conduction(0.010, 50.0, 1.0)
+               + thermodynamics.thermal_resistance_convection(25.0, 1.0))
+    assert math.isclose(R_total, 0.0402, rel_tol=1e-12)
+    assert math.isclose(80.0 / R_total, 1990.05, rel_tol=1e-5)
 
 
 # ---------------------------------------------------------------------
