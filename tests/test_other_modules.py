@@ -37,6 +37,23 @@ def test_output_speed_and_torque():
     assert math.isclose(torque, 30, rel_tol=1e-9)
 
 
+def test_spur_geometry_from_module():
+    assert gear_ratio.pitch_diameter(2.0, 30) == 60.0
+    assert gear_ratio.center_distance(2.0, 20, 40) == 60.0
+
+
+@pytest.mark.parametrize("call", [
+    lambda: gear_ratio.output_speed(1800, 0),
+    lambda: gear_ratio.pitch_diameter(0, 30),
+    lambda: gear_ratio.pitch_diameter(2.0, -5),
+    lambda: gear_ratio.center_distance(-1.0, 20, 40),
+    lambda: gear_ratio.center_distance(2.0, 20, 0),
+])
+def test_gear_helpers_reject_nonpositive_inputs(call):
+    with pytest.raises(ValueError):
+        call()
+
+
 def test_gear_train_overall_ratio_multiplies_stages():
     train = GearTrain([GearStage(20, 60), GearStage(15, 45)])  # 3:1 * 3:1 = 9:1
     assert math.isclose(train.overall_ratio, 9.0, rel_tol=1e-9)

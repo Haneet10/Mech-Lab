@@ -24,6 +24,8 @@ def gear_ratio(driver_teeth: int, driven_teeth: int) -> float:
 
 def output_speed(input_speed_rpm: float, ratio: float) -> float:
     """Output speed (RPM) given input speed and overall gear ratio."""
+    if ratio <= 0:
+        raise ValueError("Gear ratio must be positive.")
     return input_speed_rpm / ratio
 
 
@@ -43,12 +45,21 @@ def center_distance(module: float, teeth_1: int, teeth_2: int) -> float:
     module: gear module (m), in meters if teeth-per-meter convention,
         but commonly specified in mm (just be consistent with output units)
     """
+    _check_geometry(module, teeth_1, teeth_2)
     return module * (teeth_1 + teeth_2) / 2.0
 
 
 def pitch_diameter(module: float, teeth: int) -> float:
     """Pitch diameter of a spur gear: d = m * N"""
+    _check_geometry(module, teeth)
     return module * teeth
+
+
+def _check_geometry(module: float, *teeth: int) -> None:
+    if module <= 0:
+        raise ValueError("Gear module must be positive.")
+    if any(n <= 0 for n in teeth):
+        raise ValueError("Tooth counts must be positive integers.")
 
 
 @dataclass
