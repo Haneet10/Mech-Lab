@@ -145,6 +145,17 @@ def test_convert_temperature_freezing_and_boiling():
     assert math.isclose(unit_converter.convert_temperature(0, "C", "K"), 273.15, rel_tol=1e-9)
 
 
+def test_convert_temperature_accepts_absolute_zero():
+    assert math.isclose(unit_converter.convert_temperature(0, "K", "C"), -273.15, rel_tol=1e-9)
+    assert math.isclose(unit_converter.convert_temperature(-459.67, "F", "K"), 0.0, abs_tol=1e-9)
+
+
+@pytest.mark.parametrize("value,unit", [(-1, "K"), (-300, "C"), (-500, "F")])
+def test_convert_temperature_below_absolute_zero_raises(value, unit):
+    with pytest.raises(ValueError, match="absolute zero"):
+        unit_converter.convert_temperature(value, unit, "C")
+
+
 def test_convert_unknown_unit_raises():
     with pytest.raises(ValueError):
         unit_converter.convert_length(1, "furlong", "m")

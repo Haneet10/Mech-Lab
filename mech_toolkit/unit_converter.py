@@ -81,6 +81,9 @@ def convert_power(value: float, from_unit: str, to_unit: str) -> float:
     return _convert_through_base(value, from_unit, to_unit, _POWER_TO_W, "power")
 
 
+_ABSOLUTE_ZERO_C = -273.15
+
+
 def convert_temperature(value: float, from_unit: str, to_unit: str) -> float:
     """
     Temperature does not scale through a single multiplier (there are
@@ -98,6 +101,13 @@ def convert_temperature(value: float, from_unit: str, to_unit: str) -> float:
         celsius = value - 273.15
     else:
         raise ValueError(f"Unknown temperature unit '{from_unit}'. Options: C, F, K")
+
+    # Anything colder than absolute zero is a typo (often a missing
+    # minus sign moved to the wrong unit), not a physical temperature.
+    if celsius < _ABSOLUTE_ZERO_C - 1e-9:
+        raise ValueError(
+            f"{value} {from_unit} is below absolute zero (-273.15 C / -459.67 F / 0 K)."
+        )
 
     # Convert Celsius to the target unit.
     if to_unit == "C":
