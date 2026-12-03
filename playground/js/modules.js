@@ -627,6 +627,318 @@ col = column_buckling.column_critical_load(
 print(col.report())`,
 };
 
+// ===================================================================== 09 FATIGUE
+
+const steelOnly = (i) => i.material.includes("steel");
+const FINISHES = [["ground", "Ground"], ["machined", "Machined / cold-drawn"], ["hot-rolled", "Hot-rolled"], ["as-forged", "As-forged"]];
+const CRITERIA = [["goodman", "Goodman"], ["gerber", "Gerber"], ["asme-elliptic", "ASME elliptic"], ["soderberg", "Soderberg"]];
+const CRIT_NAME = Object.fromEntries(CRITERIA);
+const RELIABILITY = [["0.5", "50 % (mean)"], ["0.9", "90 %"], ["0.99", "99 %"], ["0.999", "99.9 %"]];
+
+/** Cycles as words: 437,514 -> "440,000 cycles" style, kept to 2 significant figures. */
+const cycles = (n) => (n === null ? "∞" : n >= 1e9 ? fmt(n, 2) : Number(n.toPrecision(2)).toLocaleString("en-US"));
+
+/** A rough sense of time for N cycles at a given rate. */
+function lifeTime(n, perMin) {
+  if (n === null) return "";
+  const min = n / perMin;
+  if (min < 120) return `${fmt(min, 2)} minutes`;
+  if (min < 60 * 48) return `${fmt(min / 60, 2)} hours`;
+  if (min < 60 * 24 * 730) return `${fmt(min / 1440, 2)} days`;
+  return `${fmt(min / 525600, 2)} years`;
+}
+
+const fatigueMod = {
+  id: "fatigue",
+  title: "Fatigue",
+  py: "fatigue",
+  tagline: "Will a part survive a load that goes up and down millions of times?",
+  fields: [
+    { key: "smax", label: "Max stress", type: "number", unit: "MPa", def: 150, min: -400, max: 800, step: 1 },
+    { key: "smin", label: "Min stress", type: "number", unit: "MPa", def: -30, min: -800, max: 400, step: 1, hint: "nominal stress, before the notch factor" },
+    { key: "kf", label: "Notch factor Kf", type: "number", unit: "", def: 1.6, min: 1, max: 4, step: 0.05, hint: "1 for a smooth part; 1.5 to 2.5 at a shoulder, groove or hole" },
+    { key: "load_type", label: "Loading", type: "seg", def: "bending", options: [["bending", "Bending"], ["axial", "Axial"], ["torsion", "Torsion"]] },
+    { key: "d", label: "Part diameter", type: "number", unit: "mm", def: 25, min: 3, max: 250, step: 1, when: (i) => i.load_type !== "axial" },
+    materialField("aisi 1045 steel"),
+    { key: "spec", label: "Fatigue strength Sf′", type: "number", unit: "MPa", def: 96.5, min: 5, max: 1000, step: 0.5, when: (i) => !steelOnly(i), hint: "only steels have a true endurance limit; enter a measured value (6061-T6: 96.5 MPa at 5×10⁸ cycles)" },
+    { key: "finish", label: "Surface finish", type: "select", def: "machined", options: FINISHES },
+    { key: "reliability", label: "Reliability", type: "select", def: "0.5", options: RELIABILITY },
+    { key: "criterion", label: "Failure line", type: "select", def: "goodman", options: CRITERIA },
+  ],
+  request: (i) => ({ name: "fatigue", args: {
+    smax: i.smax * MPA, smin: i.smin * MPA, kf: i.kf, load_type: i.load_type, d: i.load_type === "axial" ? null : i.d * MM,
+    material: i.material, specimen_se: i.spec * MPA, finish: i.finish, reliability: Number(i.reliability), criterion: i.criterion } }),
+  results: (r) => {
+    const holds = r.nf === null || r.nf >= 1;
+    return [
+      { label: "Fatigue safety factor", value: r.nf === null ? "∞" : fixed(r.nf, 2), unit: "", tone: holds ? "ok" : "bad", status: holds ? "Holds" : "Cracks" },
+      { label: "Life", value: r.infinite ? "∞" : cycles(r.life), unit: r.infinite ? "" : "cycles", tone: "result", sub: r.infinite ? "below the endurance limit" : r.life < 1e3 ? "low-cycle, outside the S-N fit" : "on the S-N line" },
+      { label: "Endurance limit Se", value: fmt(r.se / MPA), unit: "MPa", tone: "result", sub: `${fixed((r.se / r.marin.se_prime) * 100, 0)} % of the lab value` },
+      { ...statusCell(r.ny === null || r.ny >= 1, r.ny, "No yield", "Yields"), label: "First-cycle yield" },
+    ];
+  },
+  reading: (r, i) => {
+    const m = r.marin;
+    const knock = [["surface", m.ka], ["size", m.kb], ["loading", m.kc], ["reliability", m.ke]].filter(([, k]) => k < 0.995)
+      .sort((a, b) => a[1] - b[1]).map(([n, k]) => `${n} ×${fixed(k, 2)}`).join(", ");
+    const steel = r.material.category === "Steel";
+    const se = (steel
+      ? `A polished lab specimen of ${esc(r.material.name)} lasts forever below ${fmt(r.marin.se_prime / MPA)} MPa.`
+      : `${esc(r.material.name)} has no true endurance limit, so the ${fmt(r.marin.se_prime / MPA)} MPa fatigue strength you entered stands in for one and the life is indicative only.`) +
+      ` This part only gets <b>${fmt(r.se / MPA)} MPa</b>${knock ? ` after the real-world corrections (${knock})` : ""}.`;
+    const kf = i.kf > 1 ? ` The notch multiplies the stress by ${fixed(i.kf, 2)}, so the metal at its root sees ${fmt(r.sa / MPA)} MPa alternating on top of ${fmt(r.sm / MPA)} MPa mean.` : ` The metal sees ${fmt(r.sa / MPA)} MPa alternating on top of ${fmt(r.sm / MPA)} MPa mean.`;
+    let verdict;
+    if (r.ny !== null && r.ny < 1) verdict = ` It <b>yields on the first cycle</b>: the peak stress of ${fmt((r.sa + Math.abs(r.sm)) / MPA)} MPa is above the ${fmt(r.sy / MPA)} MPa yield strength${r.infinite ? "" : `, and even if it didn't, it would crack after about ${cycles(r.life)} cycles`}.`;
+    else if (r.nf === null || r.nf >= 1) verdict = ` On the ${CRIT_NAME[r.criterion]} line it has a fatigue safety factor of <b>${fixed(r.nf, 2)}</b>: it should never crack, and the load could rise ${fixed(r.nf, 2)}× before it would.`;
+    else verdict = ` It will <b>crack after about ${cycles(r.life)} cycles</b>, which is ${lifeTime(r.life, 1000)} at 1000 rpm. Smooth out the notch, polish the surface, or bring the alternating stress down.`;
+    const spread = r.others ? ` The other lines give ${CRITERIA.filter(([c]) => c !== r.criterion).map(([c, n]) => `${n} ${r.others[c] === null ? "∞" : fixed(r.others[c], 2)}`).join(", ")}.` : "";
+    return se + kf + verdict + spread;
+  },
+  viz: (r, i) => {
+    const W = 720, H = 560;
+    const sut = r.sut / MPA, sy = r.sy / MPA, se = r.se / MPA, sa = r.sa / MPA, sm = r.sm / MPA;
+    const xMin = Math.min(0, sm * 1.25), xMax = Math.max(sut, sm) * 1.06;
+    const yMax = Math.max(se * 1.45, sa * 1.25);
+    const box = [84, 70, 690, 322];
+    const x = linear(xMin, xMax, box[0], box[2]), y = linear(0, yMax, box[3], box[1]);
+    let g = `<defs><clipPath id="haigh-clip"><rect x="${box[0]}" y="${box[1]}" width="${box[2] - box[0]}" height="${box[3] - box[1]}"/></clipPath></defs>`;
+    g += `<text class="cap" x="${box[0]}" y="22">HAIGH DIAGRAM · MPa</text>`;
+    // legend
+    const lg = (lx, cls, text, style = "") => `<line class="${cls}" x1="${lx}" x2="${lx + 18}" y1="18" y2="18" style="${style}"/><text class="tick" x="${lx + 24}" y="21.5">${text}</text>`;
+    g += lg(290, "curve res", CRIT_NAME[r.criterion].toLowerCase()) + lg(440, "curve faint", "others") + lg(560, "yield", "yield");
+    g += frame({ x, y, box, xLabel: "mean stress σm", yLabel: "ALTERNATING σa" });
+    const sel = r.envelopes[r.criterion];
+    const em = sel.m.map((v) => v / MPA), ea = sel.a.map((v) => v / MPA);
+    let body = "";
+    // safe region under the chosen line (and the flat Se shelf for compressive means)
+    let safe = `M${x(xMin)} ${y(0)}L${x(xMin)} ${y(se)}L${x(0)} ${y(se)}`;
+    em.forEach((m, k) => (safe += `L${x(m).toFixed(1)} ${y(ea[k]).toFixed(1)}`));
+    body += `<path class="area m" d="${safe}L${x(em[em.length - 1])} ${y(0)}Z"/>`;
+    for (const [c, name] of CRITERIA) {
+      if (c === r.criterion) continue;
+      const e = r.envelopes[c];
+      body += `<path class="curve faint" d="${path(e.m.map((v) => v / MPA), e.a.map((v) => v / MPA), x, y)}"><title>${name}</title></path>`;
+    }
+    // Langer first-cycle yield line, clipped to the chart
+    body += `<path class="yield" style="fill:none" d="M${x(Math.max(xMin, -sy))} ${y(sy + Math.max(xMin, -sy))}L${x(0)} ${y(sy)}L${x(sy)} ${y(0)}"/>`;
+    body += `<path class="curve res" d="M${x(xMin)} ${y(se)}H${x(0)}${path(em, ea, x, y).replace(/^M/, "L")}"/>`;
+    g += `<g clip-path="url(#haigh-clip)">${body}</g>`;
+    g += `<text class="lbl res-t" x="${x(0) + 6}" y="${y(se) - 7}">Se ${fmt(se)}</text>`;
+    g += `<text class="tick" x="${x(sut)}" y="${box[3] - 7}" text-anchor="middle">Sut</text>`;
+    g += `<text class="tick" x="${x(sy)}" y="${box[3] - 7}" text-anchor="middle" style="fill:var(--bad)">Sy</text>`;
+    // load line from the origin through the operating point to failure
+    const n = r.nf;
+    if (n !== null && sa > 0) {
+      const fm = sm * n, fa = sa * n;
+      if (fa <= yMax && fm <= xMax && fm >= xMin) {
+        g += `<line class="dashed" x1="${x(0)}" y1="${y(0)}" x2="${x(fm)}" y2="${y(fa)}"/>`;
+        g += `<circle class="pt res" cx="${x(fm)}" cy="${y(fa)}" r="4"/>`;
+        const right = x(fm) < box[2] - 150;
+        g += `<text class="lbl res-t" x="${x(fm) + (right ? 10 : -10)}" y="${y(fa) - 9}" text-anchor="${right ? "start" : "end"}">fails at ${fixed(n, 2)}× this load</text>`;
+      }
+    }
+    const px = x(sm), py = y(Math.min(sa, yMax));
+    g += `<circle class="pt load" cx="${px}" cy="${py}" r="5.5"/>`;
+    const lr = px < box[2] - 170;
+    g += `<text class="lbl load-t" x="${px + (lr ? 11 : -11)}" y="${py + 17}" text-anchor="${lr ? "start" : "end"}">this part · σa ${fmt(sa)} · σm ${fmt(sm)}</text>`;
+
+    // S-N line
+    const sb = [84, 414, 690, 520];
+    const nx = log(1e3, 1e9, sb[0], sb[2]);
+    const fs = r.sn_s.length ? r.sn_s[0] / MPA : se * 1.6;
+    const srev = r.srev === null ? Infinity : r.srev / MPA;
+    const sTop = Math.max(fs, Math.min(srev, fs * 1.3)) * 1.08;
+    const ny = linear(0, sTop, sb[3], sb[1]);
+    g += `<text class="cap" x="${sb[0]}" y="${sb[1] - 32}">S-N LINE · FULLY REVERSED STRESS (MPa) vs CYCLES TO FAILURE</text>`;
+    g += frame({ x: nx, y: ny, box: sb, xLabel: "cycles N", yLabel: "", xFmt: (v) => `10${["³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹"][Math.round(Math.log10(v)) - 3]}`, yTicks: niceTicksFew(0, sTop) });
+    if (r.sn_s.length) {
+      const sx = r.sn_n.concat([1e9]), sv = r.sn_s.map((v) => v / MPA).concat([se]);
+      g += `<path class="curve res" d="${path(sx, sv, nx, ny)}"/>`;
+      g += `<text class="lbl res-t" x="${nx(1e6) + 8}" y="${ny(se) - 7}">endurance limit ${fmt(se)}</text>`;
+    }
+    if (Number.isFinite(srev) && srev > 0) {
+      const yy = ny(Math.min(srev, sTop));
+      const lifeN = r.infinite ? 1e9 : Math.max(1e3, Math.min(r.life, 1e9));
+      g += `<line class="load" x1="${sb[0]}" x2="${nx(lifeN)}" y1="${yy}" y2="${yy}" style="stroke-width:1.2;stroke-dasharray:5 4"/>`;
+      if (!r.infinite) {
+        g += `<line class="load" x1="${nx(lifeN)}" x2="${nx(lifeN)}" y1="${yy}" y2="${sb[3]}" style="stroke-width:1.2;stroke-dasharray:5 4"/>`;
+        g += `<circle class="pt load" cx="${nx(lifeN)}" cy="${yy}" r="4.5"/>`;
+      }
+      const tx = r.infinite ? sb[2] : nx(lifeN);
+      const anchor = r.infinite || tx > sb[2] - 160 ? "end" : "start";
+      const below = r.infinite || srev < se * 1.25;
+      g += `<text class="lbl load-t" x="${tx + (anchor === "start" ? 9 : -4)}" y="${below ? yy + 16 : yy - 8}" text-anchor="${anchor}">${r.infinite ? "σrev " + fmt(srev) + " MPa · infinite life" : "σrev " + fmt(srev) + " MPa · " + cycles(r.life) + " cycles"}</text>`;
+    }
+    return svg(W, H, `<g class="halo">${g}</g>`, "Haigh fatigue diagram with the failure lines and this part's operating point, and the S-N line with its predicted life");
+  },
+  code: (i, m) => `from mech_toolkit import fatigue
+
+r = fatigue.fatigue_analysis(
+    max_stress=${Math.round(i.smax * MPA)}, min_stress=${Math.round(i.smin * MPA)},   # Pa
+    material="${m(i.material)}", finish="${i.finish}",
+    load_type="${i.load_type}",${i.load_type === "axial" ? "" : ` diameter=${i.d * MM},`}
+    kf=${i.kf}, reliability=${i.reliability}, criterion="${i.criterion}",${steelOnly(i) ? "" : `\n    specimen_endurance_limit=${Math.round(i.spec * MPA)},`}
+)
+print(r.report())`,
+};
+
+function niceTicksFew(lo, hi) {
+  const t = linear(lo, hi, 0, 1).ticks(3);
+  return t;
+}
+
+// ===================================================================== 10 SHAFTS
+
+const shaftsMod = {
+  id: "shafts",
+  title: "Shafts",
+  py: "shafts",
+  tagline: "Size a spinning shaft so it won't crack, won't yield, and won't whirl.",
+  fields: [
+    { key: "Ma", label: "Bending moment M", type: "number", unit: "N·m", def: 150, min: 0, max: 5000, step: 1, hint: "at the critical section; a spinning shaft sees it fully reversed" },
+    { key: "Tm", label: "Torque T", type: "number", unit: "N·m", def: 120, min: 0, max: 5000, step: 1, hint: "steady torque transmitted" },
+    { key: "d", label: "Diameter d", type: "number", unit: "mm", def: 35, min: 5, max: 200, step: 0.5 },
+    { key: "kf", label: "Notch factor Kf (bending)", type: "number", unit: "", def: 1.7, min: 1, max: 4, step: 0.05, hint: "shoulder fillet ≈ 1.7, keyseat ≈ 2.1, retaining-ring groove ≈ 4" },
+    { key: "kfs", label: "Notch factor Kfs (torsion)", type: "number", unit: "", def: 1.5, min: 1, max: 4, step: 0.05 },
+    { key: "n_target", label: "Target safety factor", type: "number", unit: "", def: 2, min: 1, max: 5, step: 0.1 },
+    { key: "material", label: "Material", type: "select", options: "steels", def: "aisi 1045 steel" },
+    { key: "finish", label: "Surface finish", type: "select", def: "machined", options: FINISHES },
+    { key: "reliability", label: "Reliability", type: "select", def: "0.99", options: RELIABILITY },
+    { key: "criterion", label: "Failure line", type: "select", def: "goodman", options: CRITERIA },
+    { key: "rpm", label: "Running speed", type: "number", unit: "rpm", def: 1750, min: 10, max: 30000, step: 10 },
+    { key: "L", label: "Bearing span", type: "number", unit: "mm", def: 600, min: 50, max: 3000, step: 5 },
+    { key: "mass", label: "Gear / pulley mass", type: "number", unit: "kg", def: 8, min: 0, max: 200, step: 0.5 },
+    { key: "x", label: "Gear position", type: "number", unit: "% of span", def: 40, min: 5, max: 95, step: 1 },
+  ],
+  request: (i) => ({ name: "shaft", args: {
+    Ma: i.Ma, Tm: i.Tm, d: i.d * MM, kf: i.kf, kfs: i.kfs, n_target: i.n_target, material: i.material,
+    finish: i.finish, reliability: Number(i.reliability), criterion: i.criterion,
+    rpm: i.rpm, L: i.L * MM, mass: i.mass, x: i.x / 100 } }),
+  results: (r, i) => {
+    const n = Math.min(r.nf ?? Infinity, r.ny ?? Infinity);
+    const ok = n >= i.n_target, safe = n >= 1;
+    return [
+      { label: "Safety factor", value: Number.isFinite(n) ? fixed(n, 2) : "∞", unit: "", tone: ok ? "ok" : safe ? "warn" : "bad", status: ok ? "Meets target" : safe ? "Below target" : "Fails" },
+      { label: "Smallest diameter", value: fmt(r.d_min / MM), unit: "mm", tone: "result", sub: `for n = ${fixed(i.n_target, 1)}, ${CRIT_NAME[r.criterion]}` },
+      { label: "First critical speed", value: fmt(r.crit_rpm), unit: "rpm", sub: `running at ${fixed(r.speed_ratio * 100, 0)} % of it` },
+      { label: "Twist over the span", value: fixed(r.twist_deg, 2), unit: "°", sub: `${fmt(r.power / 1e3)} kW transmitted` },
+    ];
+  },
+  reading: (r, i) => {
+    const n = Math.min(r.nf ?? Infinity, r.ny ?? Infinity);
+    const by = r.nf <= r.ny ? "fatigue" : "yield";
+    const fit = n >= i.n_target
+      ? `At Ø${fmt(i.d)} mm the shaft has a safety factor of <b>${fixed(n, 2)}</b> (set by ${by}), above your target of ${fixed(i.n_target, 1)}. It could go down to <b>Ø${fmt(r.d_min / MM)} mm</b> and still meet it.`
+      : `At Ø${fmt(i.d)} mm the safety factor is only <b>${fixed(n, 2)}</b> (set by ${by}). Go up to at least <b>Ø${fmt(r.d_min / MM)} mm</b>, ease the notch, or pick a stronger steel.`;
+    const why = ` Every revolution flips the bending stress from +${fmt(r.sa / MPA)} to −${fmt(r.sa / MPA)} MPa (von Mises, with Kf), while the torque adds a steady ${fmt(r.sm / MPA)} MPa. The steel's endurance limit at this size is ${fmt(r.se / MPA)} MPa.`;
+    const crit = r.speed_ratio < 0.5
+      ? ` Whirl is no concern: ${fmt(i.rpm)} rpm is well under the first critical speed of ${fmt(r.crit_rpm)} rpm.`
+      : r.speed_ratio < 0.8
+        ? ` Watch the speed: ${fmt(i.rpm)} rpm is ${fixed(r.speed_ratio * 100, 0)} % of the ${fmt(r.crit_rpm)} rpm critical speed. Designers usually keep below about half.`
+        : ` <b>Danger:</b> ${fmt(i.rpm)} rpm is ${fixed(r.speed_ratio * 100, 0)} % of the first critical speed (${fmt(r.crit_rpm)} rpm), where the shaft whirls violently. Stiffen it (bigger diameter, shorter span) or move the gear toward a bearing.`;
+    return fit + why + crit;
+  },
+  viz: (r, i) => {
+    const W = 720, H = 600;
+    // ---- elevation: shaft between bearings with the gear
+    const x0 = 120, x1 = 600, cy = 92, L = i.L;
+    const sx = linear(0, L, x0, x1);
+    const rad = 8 + Math.min(12, i.d / 12);
+    const gx = sx((i.x / 100) * L);
+    let g = `<text class="cap" x="${x0 - 60}" y="24">ELEVATION · NOT TO SCALE</text>`;
+    g += `<line class="phantom" x1="${x0 - 50}" x2="${x1 + 50}" y1="${cy}" y2="${cy}"/>`;
+    g += `<rect class="shaft-body" x="${x0 - 36}" y="${cy - rad}" width="${x1 - x0 + 72}" height="${rad * 2}"/>`;
+    // shoulder near the gear (where Kf applies)
+    const sh = rad * 1.25;
+    g += `<rect class="shaft-body" x="${gx - 34}" y="${cy - sh}" width="68" height="${sh * 2}"/>`;
+    if (i.mass > 0) {
+      const gr = Math.max(sh + 14, Math.min(54, sh + 6 + Math.sqrt(i.mass) * 9));
+      g += `<rect class="gear-body" x="${gx - 16}" y="${cy - gr}" width="32" height="${gr * 2}"/>`;
+      g += `<text class="lbl" x="${gx}" y="${cy - gr - 10}" text-anchor="middle">${fmt(i.mass)} kg</text>`;
+    }
+    for (const bx of [x0, x1]) {
+      g += `<rect class="bearing" x="${bx - 10}" y="${cy - rad - 9}" width="20" height="9"/><rect class="bearing" x="${bx - 10}" y="${cy + rad}" width="20" height="9"/>`;
+      g += groundH(bx - 18, bx + 18, cy + rad + 22);
+      g += `<line class="support-line" x1="${bx}" x2="${bx}" y1="${cy + rad + 9}" y2="${cy + rad + 22}"/>`;
+    }
+    // torque arrow at the left end
+    const tx = x0 - 52;
+    g += `<path class="load-line" d="M${tx + 4} ${cy - rad - 8} A ${rad + 10} ${rad + 10} 0 0 0 ${tx + 4} ${cy + rad + 8}"/><path class="fill-load" d="M${tx + 12} ${cy + rad + 8}l-9 -5v10Z"/>`;
+    g += `<text class="lbl load-t" x="${tx - 14}" y="${cy + 4}" text-anchor="end">T ${fmt(i.Tm)} N·m</text>`;
+    g += `<g class="dim res"><line x1="${gx + 48}" y1="${cy - rad}" x2="${gx + 48}" y2="${cy + rad}"/><path class="fill" d="M${gx + 48} ${cy - rad}l-3 6h6Z M${gx + 48} ${cy + rad}l-3 -6h6Z"/></g>`;
+    g += `<text class="lbl res-t" x="${gx + 56}" y="${cy + 4}">Ø${fmt(i.d)}</text>`;
+    g += dim(x0, x1, cy + rad + 52, `span ${fmt(L)} mm`);
+
+    // ---- n vs d chart
+    const box = [84, 232, 690, 470];
+    const ds = r.curve_d.map((v) => v / MM);
+    const nTop = Math.max(i.n_target * 1.8, 3);
+    const x = linear(ds[0], ds[ds.length - 1], box[0], box[2]);
+    const y = linear(0, nTop, box[3], box[1]);
+    const clip = (v) => (v === null ? nTop * 2 : Math.min(v, nTop * 2));
+    let body = "";
+    g += `<text class="cap" x="${box[0]}" y="${box[1] - 34}">SAFETY FACTOR vs DIAMETER · Se RE-EVALUATED AT EACH SIZE</text>`;
+    g += frame({ x, y, box, xLabel: "diameter (mm)", yLabel: "SAFETY FACTOR n", yTicks: linear(0, nTop, 0, 1).ticks(4) });
+    // fail band below n = 1
+    g += `<rect class="fail-band" x="${box[0]}" y="${y(1)}" width="${box[2] - box[0]}" height="${box[3] - y(1)}"/>`;
+    g += `<text class="tick" x="${box[2] - 6}" y="${y(1) + 14}" text-anchor="end">fails below n = 1</text>`;
+    for (const [c, name] of CRITERIA) {
+      if (c === r.criterion) continue;
+      body += `<path class="curve faint" d="${path(ds, r.curves[c].map(clip), x, y)}"><title>${name}</title></path>`;
+    }
+    body += `<path class="yield" style="fill:none" d="${path(ds, r.curve_yield.map(clip), x, y)}"/>`;
+    body += `<path class="curve res" d="${path(ds, r.curves[r.criterion].map(clip), x, y)}"/>`;
+    g += `<defs><clipPath id="shaft-clip"><rect x="${box[0]}" y="${box[1]}" width="${box[2] - box[0]}" height="${box[3] - box[1]}"/></clipPath></defs><g clip-path="url(#shaft-clip)">${body}</g>`;
+    // label each line where it leaves the top of the chart
+    const exitX = (vals) => { const k = vals.findIndex((v) => v !== null && v >= nTop); return k < 0 ? null : ds[k]; };
+    const xy = exitX(r.curve_yield), xc = exitX(r.curves[r.criterion]);
+    if (xy !== null) g += `<text class="lbl" x="${x(xy) - 6}" y="${box[1] + 14}" text-anchor="end" style="fill:var(--bad)">yield</text>`;
+    if (xc !== null) g += `<text class="lbl res-t" x="${x(xc) + 6}" y="${box[1] + 14}">${CRIT_NAME[r.criterion]}</text>`;
+    // target line and minimum diameter
+    g += `<line class="load" x1="${box[0]}" x2="${box[2]}" y1="${y(i.n_target)}" y2="${y(i.n_target)}" style="stroke-width:1.2;stroke-dasharray:5 4"/>`;
+    g += `<text class="lbl load-t" x="${box[0] + 6}" y="${y(i.n_target) - 7}">target n = ${fixed(i.n_target, 1)}</text>`;
+    const dm = r.d_min / MM;
+    g += `<line class="dashed" x1="${x(dm)}" x2="${x(dm)}" y1="${y(i.n_target)}" y2="${box[3]}"/>`;
+    g += `<circle class="pt load" cx="${x(dm)}" cy="${y(i.n_target)}" r="4.5"/>`;
+    g += `<text class="lbl load-t" x="${x(dm) - 6}" y="${box[3] - 8}" text-anchor="end">min Ø${fmt(dm)}</text>`;
+    // this design
+    const nHere = Math.min(r.nf ?? Infinity, r.ny ?? Infinity);
+    const px = x(i.d), py = y(Math.min(r.nf ?? nTop, nTop * 0.97));
+    g += `<circle class="pt res" cx="${px}" cy="${py}" r="5.5"/>`;
+    const right = px < box[2] - 150;
+    g += `<text class="lbl res-t" x="${px + (right ? 10 : -10)}" y="${py - 9}" text-anchor="${right ? "start" : "end"}">Ø${fmt(i.d)} · n ${Number.isFinite(nHere) ? fixed(nHere, 2) : "∞"}</text>`;
+
+    // ---- speed strip
+    const s0 = 84, s1 = 690, syy = 560;
+    g += `<text class="cap" x="${s0}" y="${syy - 36}">RUNNING SPEED vs FIRST CRITICAL SPEED</text>`;
+    const sMax = Math.max(r.crit_rpm * 1.15, i.rpm * 1.1);
+    const ss = linear(0, sMax, s0, s1);
+    g += `<rect class="speed-warn" x="${ss(r.crit_rpm * 0.5)}" y="${syy - 5}" width="${ss(r.crit_rpm) - ss(r.crit_rpm * 0.5)}" height="10"/>`;
+    g += `<line class="axis" x1="${s0}" x2="${s1}" y1="${syy}" y2="${syy}"/>`;
+    g += `<line class="yield" x1="${ss(r.crit_rpm)}" x2="${ss(r.crit_rpm)}" y1="${syy - 12}" y2="${syy + 12}" style="stroke-dasharray:none;stroke-width:1.5"/>`;
+    g += `<text class="tick" x="${ss(r.crit_rpm)}" y="${syy + 24}" text-anchor="middle" style="fill:var(--bad)">critical ${fmt(r.crit_rpm)} rpm</text>`;
+    g += `<path class="fill-load" d="M${ss(i.rpm)} ${syy - 6}l-5 -9h10Z"/>`;
+    g += `<text class="lbl load-t" x="${ss(i.rpm)}" y="${syy - 19}" text-anchor="${ss(i.rpm) > s1 - 80 ? "end" : ss(i.rpm) < s0 + 80 ? "start" : "middle"}">running ${fmt(i.rpm)} rpm</text>`;
+    g += `<text class="tick" x="${s0}" y="${syy + 24}">0</text>`;
+    return svg(W, H, `<g class="halo">${g}</g>`, "Shaft elevation, safety factor against diameter for each fatigue criterion, and running speed against the first critical speed");
+  },
+  code: (i, m) => `from mech_toolkit import shafts
+
+kw = dict(material="${m(i.material)}", Kf=${i.kf}, Kfs=${i.kfs},
+          finish="${i.finish}", reliability=${i.reliability}, criterion="${i.criterion}")
+
+check = shafts.shaft_analysis(${i.d * MM}, Ma=${i.Ma}, Tm=${i.Tm}, **kw)
+print(check.report())
+
+best = shafts.design_shaft(Ma=${i.Ma}, Tm=${i.Tm}, n=${i.n_target}, **kw)
+print(f"smallest diameter: {best.diameter*1e3:.1f} mm")
+${i.mass > 0 ? `
+cs = shafts.critical_speed(${i.L * MM}, ${i.d * MM}, "${m(i.material)}",
+                           positions=[${((i.x / 100) * i.L * MM).toFixed(4)}], masses=[${i.mass}])
+print(f"first critical speed: {cs.rpm:.0f} rpm")` : `
+print(shafts.critical_speed(${i.L * MM}, ${i.d * MM}, "${m(i.material)}").rpm)`}`,
+};
+
 // ===================================================================== 07 MATERIALS
 
 const PROPS = {
@@ -755,7 +1067,7 @@ const units = {
     : `from mech_toolkit import unit_converter\n\nprint(unit_converter.convert_${i.category}(${i.value}, "${i.from}", "${i.to}"))`,
 };
 
-export const MODULES = [beams, stress, gears, thermal, bearings, buckling, materials, units];
+export const MODULES = [beams, stress, gears, thermal, bearings, buckling, materials, units, fatigueMod, shaftsMod];
 MODULES.forEach((m, k) => (m.num = String(k + 1).padStart(2, "0")));
 
 export function defaults(mod) {

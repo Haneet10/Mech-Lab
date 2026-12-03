@@ -1,0 +1,13 @@
+# Roadmap
+
+## Mech Lab — from 2026-12-03
+
+Machine-design modules on top of the mechanics-of-materials core, a command-line interface, and a refresh of the live playground. Each module ships with tests against hand calculations or textbook worked examples, a section in `docs/theory.md`, and a playground tab.
+
+- [x] **Day 1 — Fatigue.** `mech_toolkit.fatigue`: endurance limit with all five Marin factors, Neuber notch sensitivity (Kt to Kf), Goodman, Soderberg, Gerber and ASME-elliptic safety factors, Langer first-cycle yield, Basquin S-N life with Goodman mean-stress correction. Validated against Shigley Examples 6-10 and Tables 6-4, 6-5. Playground tab with a Haigh diagram (all four failure lines, load line to failure) and the S-N line with the predicted life.
+- [x] **Day 2 — Shafts.** `mech_toolkit.shafts`: DE-Goodman family safety factor, exact minimum diameter, design iteration with the size factor, first-cycle yield, twist, first critical speed by Rayleigh, Dunkerley and the bare-shaft formula. Validated against Shigley Examples 7-1 and 7-5. Playground tab with the shaft elevation, safety factor against diameter for every criterion, and running speed against the whirl speed. `examples/example_shaft_design.py` runs in CI.
+- [ ] **Day 3 — Springs.** Helical compression springs: rate, Wahl/Bergsträsser correction, solid and free length, buckling stability, surge frequency, fatigue with the Sines/Zimmerli data, wire material strengths (A228, A229, A401). Playground tab that draws the coil compressing to the working, solid and buckling limits.
+- [ ] **Day 4 — Bolted joints.** Bolt and member stiffness (frustum method), preload from torque, joint constant, load factor against separation, yield and fatigue of the bolt with the Goodman line, metric coarse thread table. Playground tab with the joint diagram (bolt and member load lines) and a cross-section drawing.
+- [ ] **Day 5 — Command line.** `mech` CLI with a subcommand per module (`mech beam`, `mech fatigue`, `mech shaft` ...), unit-aware inputs (`--load 2kN --span 1.5m`), aligned tables with units, `--json` output, helpful errors, and tests for every subcommand.
+- [ ] **Day 6 — Playground refresh.** Landing view with a live hero calculation, modules grouped (mechanics, machine design, reference), readable diagrams on phones (compact layouts instead of scaled-down drawings), command palette, and a printable calculation sheet.
+- [ ] **Day 7 — Polish and release.** `docs/validation.md` gathering every textbook comparison, README screenshots of the new tabs, theory cross-links from each tab, version 1.2 tag.

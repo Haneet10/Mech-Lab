@@ -122,3 +122,76 @@ def test_bridge_imports_without_numpy_or_matplotlib():
             "assert 'matplotlib' not in sys.modules and 'numpy' not in sys.modules") % (
         ROOT, os.path.join(ROOT, "playground", "py"))
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+# ------------------------------------------------------------ fatigue, shafts
+
+from mech_toolkit import fatigue, shafts  # noqa: E402
+
+FATIGUE = dict(smax=150e6, smin=-30e6, kf=1.6, load_type="bending", d=0.025, material="aisi 1045 steel",
+               specimen_se=96.5e6, finish="machined", reliability=0.5, criterion="goodman")
+
+
+def test_fatigue_matches_toolkit_for_every_criterion():
+    for c in fatigue.CRITERIA:
+        r = ok("fatigue", {**FATIGUE, "criterion": c})
+        ref = fatigue.fatigue_analysis(150e6, -30e6, material="aisi 1045 steel", diameter=0.025,
+                                       kf=1.6, criterion=c)
+        assert math.isclose(r["nf"], ref.factor_of_safety)
+        assert math.isclose(r["others"][c], ref.factor_of_safety)
+        assert math.isclose(r["se"], ref.endurance_limit)
+        # every envelope starts at Se and is plotted with enough points
+        assert math.isclose(r["envelopes"][c]["a"][0], r["se"]) and len(r["envelopes"][c]["m"]) > 40
+
+
+def test_fatigue_infinite_life_is_sent_as_null_and_finite_life_as_number():
+    r = ok("fatigue", FATIGUE)
+    assert r["infinite"] and r["life"] is None
+    r = ok("fatigue", {**FATIGUE, "smax": 300e6, "smin": -300e6})
+    assert not r["infinite"] and r["life"] > 1e3
+    assert r["sn_n"][0] == 1e3 and math.isclose(r["sn_n"][-1], 1e6)
+
+
+def test_fatigue_uses_specimen_strength_only_for_non_steels():
+    steel = ok("fatigue", {**FATIGUE, "specimen_se": 1e6})
+    assert steel["marin"]["se_prime"] > 1e8  # ignored for steel
+    alu = ok("fatigue", {**FATIGUE, "material": "aluminum 6061-t6", "smax": 60e6, "smin": -20e6})
+    assert math.isclose(alu["marin"]["se_prime"], 96.5e6)
+
+
+def test_fatigue_axial_ignores_diameter():
+    r = ok("fatigue", {**FATIGUE, "load_type": "axial", "d": None})
+    assert r["marin"]["kb"] == 1.0 and r["marin"]["kc"] == 0.85
+
+
+SHAFT = dict(Ma=150.0, Tm=120.0, d=0.035, kf=1.7, kfs=1.5, n_target=2.0, material="aisi 1045 steel",
+             finish="machined", reliability=0.99, criterion="goodman", rpm=1750.0, L=0.6, mass=8.0, x=0.4)
+
+
+def test_shaft_matches_toolkit():
+    r = ok("shaft", SHAFT)
+    kw = dict(material="aisi 1045 steel", Kf=1.7, Kfs=1.5, finish="machined", reliability=0.99, criterion="goodman")
+    ref = shafts.shaft_analysis(0.035, Ma=150, Tm=120, **kw)
+    assert math.isclose(r["nf"], ref.fatigue_factor_of_safety)
+    assert math.isclose(r["ny"], ref.yield_factor_of_safety)
+    best = shafts.design_shaft(Ma=150, Tm=120, n=2.0, **kw)
+    assert math.isclose(r["d_min"], best.diameter)
+    cs = shafts.critical_speed(0.6, 0.035, "aisi 1045 steel", [0.24], [8.0])
+    assert math.isclose(r["crit_rpm"], cs.rpm)
+    assert math.isclose(r["speed_ratio"], 1750 / cs.rpm)
+
+
+def test_shaft_curve_passes_through_the_design_point():
+    r = ok("shaft", SHAFT)
+    ds, ns = r["curve_d"], r["curves"]["goodman"]
+    assert ds[0] < r["d_min"] < ds[-1] and ds[0] < 0.035 < ds[-1]
+    assert all(b > a for a, b in zip(ns, ns[1:]))  # n grows with d
+    k = min(range(len(ds)), key=lambda j: abs(ds[j] - r["d_min"]))
+    assert math.isclose(ns[k], 2.0, rel_tol=0.08)
+
+
+def test_shaft_without_gear_uses_bare_shaft_speed_and_rejects_aluminium():
+    r = ok("shaft", {**SHAFT, "mass": 0})
+    assert math.isclose(r["crit_rpm"], r["crit_shaft_rpm"]) and r["crit_rayleigh_rpm"] is None
+    out = call("shaft", {**SHAFT, "material": "aluminum 6061-t6"})
+    assert not out["ok"] and "steel" in out["error"]

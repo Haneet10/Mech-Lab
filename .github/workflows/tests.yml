@@ -29,3 +29,4 @@ jobs:
           python examples/example_beam_analysis.py
           python examples/example_gear_train.py
           python examples/example_thermal_expansion.py
+          python examples/example_shaft_design.py

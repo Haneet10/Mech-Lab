@@ -68,6 +68,28 @@ export const NOTES = {
     result: "The critical load is where the column fails. The chart shows which regime it sits in and how close the applied load gets.",
     source: "Shigley's Mechanical Engineering Design, Ch. 4 (Columns)",
   },
+  fatigue: {
+    purpose: "Most broken machine parts don't snap from one big load. They crack slowly under a load that goes up and down millions of times, at a stress well below what a tensile test says the metal can take. This module checks whether a part will ever crack, and if so, when.",
+    approach: [
+      "Starts from the lab endurance limit (half the tensile strength for steel) and knocks it down with the five Marin factors for surface finish, size, type of loading, temperature and reliability, because a real part is never as good as a polished test bar.",
+      "Turns any stress cycle into its alternating and mean parts, then plots it on a Haigh diagram against all four classic failure lines at once. Goodman is the usual design choice; Gerber and ASME elliptic track test data more closely; Soderberg is the most cautious.",
+      "Checks first-cycle yield (the Langer line) separately, because a part can pass the fatigue check and still bend permanently the first time it is loaded.",
+      "When the part won't last forever, the mean stress is folded into an equivalent fully reversed stress and the life is read off the Basquin S-N line between 10³ and 10⁶ cycles.",
+    ],
+    result: "Points under the blue line last forever; the dashed line from the origin shows how far the load could grow before the part cracks. On the S-N chart, the orange marker is the predicted life.",
+    source: "Budynas & Nisbett, Shigley's Mechanical Engineering Design, 10th ed., Ch. 6. Tests reproduce Examples 6-2 and 6-10.",
+  },
+  shafts: {
+    purpose: "Every motor, gearbox and conveyor turns on a shaft. It has to carry a bending load that flips direction every revolution and the torque it transmits, for billions of revolutions, without cracking, yielding or whirling. This module sizes one.",
+    approach: [
+      "Uses the DE-Goodman family of shaft equations: von Mises combines bending and torsion, and a fatigue failure line handles the mix of reversing bending and steady torque.",
+      "The endurance limit depends on the diameter through the size factor, so the minimum diameter is found by iterating d → Se(d) → d until it settles. The chart redraws Se at every diameter for the same reason.",
+      "Fatigue and first-cycle yield are both checked and the lower one governs, because a stubby shaft with a big torque can yield before it ever fatigues.",
+      "The first critical speed combines Rayleigh's method for the gear with the shaft's own mass using Dunkerley's equation, the way Shigley recommends for a quick, slightly conservative estimate.",
+    ],
+    result: "The blue curve is the safety factor for every diameter; where it crosses the orange target line is the smallest shaft that works. The speed strip below shows how close the running speed gets to the whirl speed.",
+    source: "Budynas & Nisbett, Shigley's Mechanical Engineering Design, 10th ed., Ch. 7. Tests reproduce Examples 7-1 and 7-5.",
+  },
   materials: {
     purpose: "Every calculation needs material properties. Instead of retyping them each time, the toolkit keeps one database that every module reads from.",
     approach: [
@@ -116,7 +138,7 @@ export const ABOUT = {
     {
       heading: "Verification",
       items: [
-        ["Automated tests", "pytest suite, run by GitHub Actions on Python 3.9 to 3.12 for every change."],
+        ["Automated tests", "pytest suite, run by GitHub Actions on Python 3.10 to 3.13 for every change."],
         ["Reference values", "Formulas checked against standard texts (Hibbeler, Beer & Johnston, Shigley) and ISO 281."],
         ["Same code everywhere", "The site deploys straight from the repository, so the page always matches the package."],
       ],

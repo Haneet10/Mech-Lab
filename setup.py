@@ -5,7 +5,7 @@ with open("README.md", "r", encoding="utf-8") as f:
 
 setup(
     name="mech-toolkit",
-    version="1.0.0",
+    version="1.1.0",
     description="A Python toolkit for common mechanical engineering hand calculations",
     long_description=long_description,
     long_description_content_type="text/markdown",

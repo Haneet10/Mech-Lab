@@ -24,8 +24,10 @@ from mech_toolkit import (
     beam_calculator,
     bearing_life,
     column_buckling,
+    fatigue,
     gear_ratio,
     materials_database,
+    shafts,
     stress_analysis,
     thermodynamics,
     unit_converter,
@@ -326,6 +328,93 @@ def buckling(args):
 
 
 # ---------------------------------------------------------------------------
+# 09 Fatigue
+# ---------------------------------------------------------------------------
+
+
+def _log_points(lo, hi, n):
+    return [lo * (hi / lo) ** (k / (n - 1)) for k in range(n)]
+
+
+def fatigue_check(args):
+    mat = _material(args["material"])
+    spec = args.get("specimen_se") if mat.category != "Steel" else None
+    r = fatigue.fatigue_analysis(
+        args["smax"], args["smin"], material=mat, finish=args["finish"],
+        diameter=args.get("d") or None, load_type=args["load_type"],
+        criterion=args["criterion"], kf=args["kf"],
+        reliability=args["reliability"], specimen_endurance_limit=spec,
+    )
+    sut, sy, se = r.ultimate_strength, r.yield_strength, r.endurance_limit
+    env = {}
+    for c in fatigue.CRITERIA:
+        ms, as_ = fatigue.failure_envelope(c, se, sut, sy, points=81)
+        env[c] = {"m": ms, "a": as_}
+    others = {c: fatigue.fatigue_factor_of_safety(r.alternating_stress, r.mean_stress, se, sut, sy, c)
+              for c in fatigue.CRITERIA}
+    # S-N line from 10^3 to 10^6 cycles, flat beyond
+    sn_n, sn_s = [], []
+    if r.sn_a:
+        sn_n = _log_points(1e3, 1e6, 31)
+        sn_s = [r.sn_a * n ** r.sn_b for n in sn_n]
+    return {
+        "sa": r.alternating_stress, "sm": r.mean_stress, "se": se,
+        "sut": sut, "sy": sy, "nf": r.factor_of_safety, "ny": r.yield_factor_of_safety,
+        "safe": r.is_safe, "governing": r.governing, "criterion": r.criterion,
+        "life": r.cycles_to_failure, "infinite": r.infinite_life, "srev": r.reversed_stress,
+        "marin": r.marin, "others": others, "envelopes": env,
+        "sn_n": sn_n, "sn_s": sn_s, "f": fatigue.fatigue_strength_fraction(sut),
+        "material": _material_info(mat), "report": r.report(),
+    }
+
+
+# ---------------------------------------------------------------------------
+# 10 Shafts
+# ---------------------------------------------------------------------------
+
+
+def shaft(args):
+    mat = _material(args["material"])
+    d, Ma, Tm = args["d"], args["Ma"], args["Tm"]
+    Kf, Kfs, n_target = args["kf"], args["kfs"], args["n_target"]
+    common = dict(material=mat, Kf=Kf, Kfs=Kfs, finish=args["finish"],
+                  reliability=args["reliability"], criterion=args["criterion"])
+    r = shafts.shaft_analysis(d, Ma=Ma, Tm=Tm, **common)
+    design = shafts.design_shaft(Ma=Ma, Tm=Tm, n=n_target, **common)
+    # n against d for every criterion, each with Se re-evaluated at that d
+    lo, hi = 0.4 * min(d, design.diameter), 1.8 * max(d, design.diameter)
+    ds = [lo + (hi - lo) * k / 120 for k in range(121)]
+    curves = {c: [] for c in shafts.CRITERIA}
+    yield_curve = []
+    for di in ds:
+        se, _ = shafts.shaft_endurance_limit(di, mat, args["finish"], args["reliability"])
+        for c in shafts.CRITERIA:
+            curves[c].append(shafts.fatigue_safety_factor(
+                di, Ma, 0, 0, Tm, endurance_limit=se, ultimate_strength=mat.ultimate_strength,
+                yield_strength=mat.yield_strength, Kf=Kf, Kfs=Kfs, criterion=c))
+        yield_curve.append(shafts.yield_safety_factor(di, Ma, 0, 0, Tm, yield_strength=mat.yield_strength,
+                                                      Kf=Kf, Kfs=Kfs))
+    L, m, x, rpm = args["L"], args["mass"], args["x"], args["rpm"]
+    cs = shafts.critical_speed(L, d, mat, [x * L], [m]) if m > 0 else shafts.critical_speed(L, d, mat)
+    twist = shafts.angle_of_twist(Tm, L, d, mat)
+    w_run = rpm * 2 * math.pi / 60.0
+    power = Tm * w_run
+    return {
+        "nf": r.fatigue_factor_of_safety, "ny": r.yield_factor_of_safety,
+        "safe": r.is_safe, "se": r.endurance_limit, "sa": r.sigma_a, "sm": r.sigma_m,
+        "marin": r.marin, "criterion": r.criterion,
+        "d_min": design.diameter, "d_min_iter": design.iterations,
+        "curve_d": ds, "curves": curves, "curve_yield": yield_curve,
+        "crit_rpm": cs.rpm, "crit_shaft_rpm": cs.shaft * 60 / (2 * math.pi),
+        "crit_rayleigh_rpm": (cs.rayleigh * 60 / (2 * math.pi)) if m > 0 else None,
+        "deflection": cs.deflections[0] if cs.deflections else 0.0,
+        "speed_ratio": rpm / cs.rpm if cs.rpm else 0.0,
+        "twist_deg": math.degrees(twist), "power": power,
+        "material": _material_info(mat), "report": r.report(),
+    }
+
+
+# ---------------------------------------------------------------------------
 # 07 Materials
 # ---------------------------------------------------------------------------
 
@@ -382,6 +471,7 @@ def catalog(_args=None):
                       for k, m in _materials().items()],
         "units": unit_options(),
         "end_conditions": list(column_buckling.END_CONDITIONS.keys()),
+        "finishes": list(fatigue.SURFACE_FINISH.keys()),
     }
 
 
@@ -389,7 +479,8 @@ def catalog(_args=None):
 
 HANDLERS = {
     "beam": beam, "stress": stress, "gears": gears, "thermal": thermal,
-    "bearing": bearing, "buckling": buckling, "materials": materials,
+    "bearing": bearing, "buckling": buckling, "fatigue": fatigue_check, "shaft": shaft,
+    "materials": materials,
     "units": units, "catalog": catalog,
 }
 

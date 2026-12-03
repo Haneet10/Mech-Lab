@@ -598,6 +598,67 @@ def g_units(x, y, t):
     return "".join(o)
 
 
+def g_fatigue(x, y, t):
+    """Haigh diagram: the operating point eases out along its load line toward Goodman."""
+    D = 7.0
+    ox, oy = x + 30, y + 112
+    se_y, sut_x = y + 22, x + 214
+    goodman = f"M{ox} {se_y}L{sut_x} {oy}"
+    gerber = "M" + "L".join(f"{f(ox + (sut_x - ox) * k / 20)} {f(oy - (oy - se_y) * (1 - (k / 20) ** 2))}"
+                            for k in range(21))
+    # operating point travels along the ray from the origin; failure where it meets Goodman
+    dx, dy = 0.55, -0.62            # ray direction (mean, alternating), normalised by the axes
+    sx, sy = sut_x - ox, oy - se_y
+    n_fail = 1 / (dx + (-dy))       # Goodman in normalised coordinates: m + a = 1
+    fx, fy = ox + dx * n_fail * sx, oy + dy * n_fail * sy
+    p0 = (ox + dx * 0.35 * sx, oy + dy * 0.35 * sy)
+    p1 = (ox + dx * 0.78 * n_fail * sx, oy + dy * 0.78 * n_fail * sy)
+    kt = [0, 0.15, 0.55, 0.8, 1]
+    o = [f'<path d="{goodman}L{ox} {oy}Z" fill="{t["result"]}" fill-opacity="0.09"/>',
+         f'<line x1="{ox}" y1="{oy}" x2="{ox + 196}" y2="{oy}" stroke="{t["faint"]}"/>',
+         f'<line x1="{ox}" y1="{oy}" x2="{ox}" y2="{y + 8}" stroke="{t["faint"]}"/>',
+         text(ox + 198, oy + 4, "σm", t, size=10, color="muted"),
+         text(ox - 4, y + 12, "σa", t, size=10, color="muted", anchor="end"),
+         f'<path d="{gerber}" fill="none" stroke="{t["faint"]}" stroke-dasharray="3 3"/>',
+         f'<path d="{goodman}" fill="none" stroke="{t["result"]}" stroke-width="1.8"/>',
+         text(ox - 4, se_y + 4, "Se", t, size=10, color="result", anchor="end"),
+         f'<line x1="{ox}" y1="{oy}" x2="{f(fx)}" y2="{f(fy)}" stroke="{t["faint"]}" stroke-dasharray="2 3"/>',
+         f'<circle cx="{f(fx)}" cy="{f(fy)}" r="3" fill="{t["result"]}"/>',
+         f'<circle r="4.5" fill="{t["load"]}" cx="{f(p0[0])}" cy="{f(p0[1])}">'
+         + anim("cx", kt, [f(p0[0]), f(p0[0]), f(p1[0]), f(p1[0]), f(p0[0])], D)
+         + anim("cy", kt, [f(p0[1]), f(p0[1]), f(p1[1]), f(p1[1]), f(p0[1])], D) + '</circle>']
+    return "".join(o)
+
+
+def g_shafts(x, y, t):
+    """A shaft between two bearings, carrying a gear, flexing slowly as it turns."""
+    D = 6.0
+    x0, x1, cy, amp = x + 34, x + 216, y + 62, 6
+    s, b = deflected(x0, x1, cy, 0, shape="sine"), deflected(x0, x1, cy, amp, shape="sine")
+    gx = x0 + (x1 - x0) * 0.42
+    gy = amp * math.sin(math.pi * 0.42)
+    kt = [0, 0.25, 0.5, 0.75, 1]
+    bu = deflected(x0, x1, cy, -amp, shape="sine")
+    o = [f'<line x1="{x0 - 14}" y1="{cy}" x2="{x1 + 14}" y2="{cy}" stroke="{t["faint"]}" stroke-dasharray="10 3 2 3"/>',
+         f'<path d="{s}" fill="none" stroke="{t["steel"]}" stroke-width="9" stroke-linecap="butt">'
+         + anim("d", kt, [s, b, s, bu, s], D) + '</path>',
+         f'<g><animateTransform attributeName="transform" type="translate" dur="{D}s" repeatCount="indefinite" '
+         f'calcMode="spline" keyTimes="0;0.25;0.5;0.75;1" values="0 0;0 {f(gy)};0 0;0 {f(-gy)};0 0" '
+         f'keySplines="{";".join([EASE]*4)}"/>'
+         f'<rect x="{f(gx - 9)}" y="{cy - 30}" width="18" height="60" fill="{t["steel_fill"]}" stroke="{t["steel"]}" stroke-width="1.4"/></g>']
+    for bx in (x0, x1):
+        o.append(f'<rect x="{bx - 8}" y="{cy - 13}" width="16" height="6" fill="{t["steel"]}"/>')
+        o.append(f'<rect x="{bx - 8}" y="{cy + 7}" width="16" height="6" fill="{t["steel"]}"/>')
+        o.append(f'<line x1="{bx - 12}" y1="{cy + 22}" x2="{bx + 12}" y2="{cy + 22}" stroke="{t["faint"]}"/>')
+        o.append(f'<line x1="{bx}" y1="{cy + 11}" x2="{bx}" y2="{cy + 22}" stroke="{t["faint"]}"/>')
+    # torque arrow at the input end
+    tx = x0 - 30
+    o.append(f'<path d="M{tx + 4} {cy - 14} A 15 15 0 0 0 {tx + 4} {cy + 14}" fill="none" stroke="{t["load"]}" stroke-width="1.6"/>')
+    o.append(f'<path d="M{tx + 11} {cy + 14}l-8 -4v8Z" fill="{t["load"]}"/>')
+    o.append(text(x1 - 4, y + 112, "ω < ωcrit", t, size=11, color="result", anchor="end"))
+    return "".join(o)
+
+
 MODULES = [
     ("01", "BEAMS", "beam_calculator", "How far it bends, and will it hold.", g_beams),
     ("02", "STRESS", "stress_analysis", "Shear, torsion, Mohr's circle, von Mises.", g_stress),
@@ -607,16 +668,18 @@ MODULES = [
     ("06", "BUCKLING", "column_buckling", "Will a column bow out under load?", g_buckling),
     ("07", "MATERIALS", "materials_database", "Steel, aluminum, titanium and more.", g_materials),
     ("08", "UNITS", "unit_converter", "Imperial ↔ SI for every quantity.", g_units),
+    ("09", "FATIGUE", "fatigue", "Goodman, Gerber, S-N life, Marin factors.", g_fatigue),
+    ("10", "SHAFTS", "shafts", "DE-Goodman sizing and critical speed.", g_shafts),
 ]
 
 
 def modules(t) -> str:
-    cols, rows = 4, 2
+    cols, rows = 5, 2
     cw, ch = 320, 250
     W, H = cols * cw, rows * ch
     o = [svg_open(W, H, "Mech Lab modules",
-                  "Eight animated diagrams, one for each module: beams, stress, gears, thermal, "
-                  "bearings, buckling, materials and units.")]
+                  "Ten animated diagrams, one for each module: beams, stress, gears, thermal, "
+                  "bearings, buckling, materials, units, fatigue and shafts.")]
     o.append(f'<rect width="{W}" height="{H}" fill="{t["bg"]}"/>')
     for i, (num, name, mod, blurb, glyph) in enumerate(MODULES):
         c, r = i % cols, i // cols

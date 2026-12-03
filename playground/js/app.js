@@ -57,7 +57,7 @@ function buildRail() {
   nav.innerHTML = MODULES.map((m) =>
     `<a class="rail-item" href="#${m.id}" data-route="${m.id}">` +
     `<span class="rail-num">${m.num}</span><span class="rail-name">${esc(m.title)}</span>` +
-    `<kbd class="rail-key">${Number(m.num)}</kbd></a>`).join("");
+    `<kbd class="rail-key">${Number(m.num) % 10}</kbd></a>`).join("");
 }
 
 function setActiveRail() {
@@ -153,7 +153,10 @@ function renderAbout() {
 
 const labelOf = (f, i) => (typeof f.label === "function" ? f.label(i) : f.label);
 const optionsOf = (f, i) => {
-  if (f.options === "materials") return (catalog?.materials ?? [{ id: i[f.key], name: "Loading materials…" }]).map((m) => [m.id, m.name]);
+  if (f.options === "materials" || f.options === "steels") {
+    const all = catalog?.materials ?? [{ id: i[f.key], name: "Loading materials…", category: "Steel" }];
+    return all.filter((m) => f.options === "materials" || m.category === "Steel").map((m) => [m.id, m.name]);
+  }
   if (typeof f.options === "function") return f.options(i, catalog);
   return f.options;
 };
@@ -542,7 +545,7 @@ window.addEventListener("keydown", (e) => {
   const typing = e.target.closest?.("input, select, textarea, [contenteditable]");
   if (typing) return;
   if (/^[1-9]$/.test(e.key) && MODULES[+e.key - 1]) { go(MODULES[+e.key - 1].id); return; }
-  if (e.key === "0") go("about");
+  if (e.key === "0") go(MODULES[9]?.id ?? "about");
 });
 
 document.addEventListener("click", (e) => {

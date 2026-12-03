@@ -20,7 +20,7 @@
 
 <br>
 
-Mech Lab does the calculations you would normally grind through by hand in a mechanics or machine design course. Give it a beam, a gear train, a column or a bearing, and it tells you how much it bends, how stressed it is, how long it will last, and whether it is safe. Every answer is checked against a textbook formula in the test suite.
+Mech Lab does the calculations you would normally grind through by hand in a mechanics or machine design course. Give it a beam, a gear train, a column, a bearing or a spinning shaft, and it tells you how much it bends, how stressed it is, how long it will last, and whether it is safe. Every answer is checked against a textbook formula in the test suite.
 
 ```python
 from mech_toolkit import beam_calculator
@@ -40,11 +40,11 @@ beam.factor_of_safety     # 4.69
 
 ## What it does
 
-Eight modules, one job each. They share a materials database, so you can name a material like `"Aluminum 6061-T6"` instead of typing in its properties.
+Ten modules, one job each. They share a materials database, so you can name a material like `"Aluminum 6061-T6"` instead of typing in its properties.
 
 **Click any module to run it live in your browser.** The [playground](https://haneet10.github.io/Mech-Lab/) runs this exact Python package through WebAssembly, with sliders, diagrams, undo/redo and a plain-language reading of every result.
 
-<p align="center"><a href="https://haneet10.github.io/Mech-Lab/#beams"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/tiles/01-beams-dark.svg"><img alt="Beams: open the beams calculator" src="assets/readme/tiles/01-beams-light.svg" width="24%"></picture></a><a href="https://haneet10.github.io/Mech-Lab/#stress"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/tiles/02-stress-dark.svg"><img alt="Stress: open the stress calculator" src="assets/readme/tiles/02-stress-light.svg" width="24%"></picture></a><a href="https://haneet10.github.io/Mech-Lab/#gears"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/tiles/03-gears-dark.svg"><img alt="Gears: open the gears calculator" src="assets/readme/tiles/03-gears-light.svg" width="24%"></picture></a><a href="https://haneet10.github.io/Mech-Lab/#thermal"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/tiles/04-thermal-dark.svg"><img alt="Thermal: open the thermal calculator" src="assets/readme/tiles/04-thermal-light.svg" width="24%"></picture></a><a href="https://haneet10.github.io/Mech-Lab/#bearings"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/tiles/05-bearings-dark.svg"><img alt="Bearings: open the bearings calculator" src="assets/readme/tiles/05-bearings-light.svg" width="24%"></picture></a><a href="https://haneet10.github.io/Mech-Lab/#buckling"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/tiles/06-buckling-dark.svg"><img alt="Buckling: open the buckling calculator" src="assets/readme/tiles/06-buckling-light.svg" width="24%"></picture></a><a href="https://haneet10.github.io/Mech-Lab/#materials"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/tiles/07-materials-dark.svg"><img alt="Materials: open the materials calculator" src="assets/readme/tiles/07-materials-light.svg" width="24%"></picture></a><a href="https://haneet10.github.io/Mech-Lab/#units"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/tiles/08-units-dark.svg"><img alt="Units: open the units calculator" src="assets/readme/tiles/08-units-light.svg" width="24%"></picture></a></p>
+<p align="center"><a href="https://haneet10.github.io/Mech-Lab/#beams"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/tiles/01-beams-dark.svg"><img alt="Beams: open the beams calculator" src="assets/readme/tiles/01-beams-light.svg" width="19.5%"></picture></a><a href="https://haneet10.github.io/Mech-Lab/#stress"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/tiles/02-stress-dark.svg"><img alt="Stress: open the stress calculator" src="assets/readme/tiles/02-stress-light.svg" width="19.5%"></picture></a><a href="https://haneet10.github.io/Mech-Lab/#gears"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/tiles/03-gears-dark.svg"><img alt="Gears: open the gears calculator" src="assets/readme/tiles/03-gears-light.svg" width="19.5%"></picture></a><a href="https://haneet10.github.io/Mech-Lab/#thermal"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/tiles/04-thermal-dark.svg"><img alt="Thermal: open the thermal calculator" src="assets/readme/tiles/04-thermal-light.svg" width="19.5%"></picture></a><a href="https://haneet10.github.io/Mech-Lab/#bearings"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/tiles/05-bearings-dark.svg"><img alt="Bearings: open the bearings calculator" src="assets/readme/tiles/05-bearings-light.svg" width="19.5%"></picture></a><a href="https://haneet10.github.io/Mech-Lab/#buckling"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/tiles/06-buckling-dark.svg"><img alt="Buckling: open the buckling calculator" src="assets/readme/tiles/06-buckling-light.svg" width="19.5%"></picture></a><a href="https://haneet10.github.io/Mech-Lab/#materials"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/tiles/07-materials-dark.svg"><img alt="Materials: open the materials calculator" src="assets/readme/tiles/07-materials-light.svg" width="19.5%"></picture></a><a href="https://haneet10.github.io/Mech-Lab/#units"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/tiles/08-units-dark.svg"><img alt="Units: open the units calculator" src="assets/readme/tiles/08-units-light.svg" width="19.5%"></picture></a><a href="https://haneet10.github.io/Mech-Lab/#fatigue"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/tiles/09-fatigue-dark.svg"><img alt="Fatigue: open the fatigue calculator" src="assets/readme/tiles/09-fatigue-light.svg" width="19.5%"></picture></a><a href="https://haneet10.github.io/Mech-Lab/#shafts"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/tiles/10-shafts-dark.svg"><img alt="Shafts: open the shafts calculator" src="assets/readme/tiles/10-shafts-light.svg" width="19.5%"></picture></a></p>
 
 On top of those, `plotting` draws deflection curves, shear and moment diagrams, stress-strain curves and gear schematics, and `gui` wraps the beam calculator, gear calculator and unit converter in a small desktop app.
 
@@ -76,6 +76,7 @@ Then try any of the examples, or open the desktop app:
 python examples/example_beam_analysis.py
 python examples/example_gear_train.py
 python examples/example_thermal_expansion.py
+python examples/example_shaft_design.py
 
 python -m mech_toolkit.gui
 ```
@@ -83,7 +84,7 @@ python -m mech_toolkit.gui
 Needs Python 3.10 or newer, numpy and matplotlib. The desktop app also needs Tkinter, which comes with the standard Python installer on Windows and macOS.
 
 <details>
-<summary><b>More examples</b>: gears, buckling, bearings, stress</summary>
+<summary><b>More examples</b>: gears, buckling, bearings, stress, fatigue, shafts</summary>
 
 <br>
 
@@ -108,6 +109,17 @@ bearing_life.bearing_l10_life(14_000, 2_000, speed_rpm=1800).l10_hours   # ~3176
 
 # Combined bending + shear at a point, in Pa
 stress_analysis.von_mises_stress(sigma_x=80e6, sigma_y=0, tau_xy=30e6)   # 95.4 MPa
+
+# Will a notched 1045 steel part cycling between -30 and 150 MPa ever crack?
+from mech_toolkit import fatigue, shafts
+r = fatigue.fatigue_analysis(150e6, -30e6, material="AISI 1045 Steel",
+                             diameter=0.025, kf=1.6, criterion="goodman")
+r.factor_of_safety                  # 1.26, so it never cracks
+r.cycles_to_failure                 # inf
+
+# Smallest shaft for 150 N*m rotating bending + 120 N*m torque at n = 2
+shafts.design_shaft(Ma=150, Tm=120, n=2, material="AISI 1045 Steel",
+                    Kf=1.7, Kfs=1.5, reliability=0.99).diameter          # 0.0325 m
 ```
 
 Every function has a docstring with its units. `help(module)` lists them all.
@@ -155,6 +167,8 @@ Every function has a docstring with its units. `help(module)` lists them all.
 | `thermodynamics` | Linear, area and volumetric expansion, thermal stress in constrained members, ideal gas law, conduction and convection |
 | `bearing_life` | L10 basic rating life per ISO 281 for ball and roller bearings, solved in either direction |
 | `column_buckling` | Critical load for four end conditions, Euler for slender columns and J.B. Johnson for intermediate ones, switching at the transition slenderness ratio |
+| `fatigue` | Endurance limit with all five Marin factors, notch sensitivity (Kt to Kf), Goodman, Soderberg, Gerber and ASME-elliptic safety factors, Langer first-cycle yield, Basquin S-N life with Goodman mean-stress correction |
+| `shafts` | DE-Goodman family shaft equations: safety factor, exact minimum diameter, design iteration with the size factor, first-cycle yield, twist, and first critical speed by Rayleigh, Dunkerley and the bare-shaft formula |
 | `materials_database` | E, yield and ultimate strength, density, Poisson's ratio and thermal expansion coefficient for common steels, aluminums, titanium and more |
 | `unit_converter` | Length, force, stress and pressure, torque, temperature, power |
 | `plotting` | Deflection curves, shear and moment diagrams, stress-strain curves, gear schematics (matplotlib) |
@@ -171,6 +185,8 @@ Derivations and references for every formula are in [`docs/theory.md`](docs/theo
 
 - Beam formulas use Euler-Bernoulli theory: linear-elastic material, small deflections, and beams that are long compared to their cross section.
 - Buckling assumes a straight, concentrically loaded, prismatic column. Real columns are never perfectly straight, so use a generous factor of safety and the recommended design K values listed in the theory doc.
+- The fatigue endurance-limit estimate (`0.5 * Sut`) is for steels. Aluminum and other non-ferrous metals have no true endurance limit, so pass a measured fatigue strength for them.
+- Shaft equations assume a solid round steel shaft between simple supports for the critical speed. The endurance-limit correlations scatter by about ±15 %, so keep some margin.
 - Material properties are typical handbook values. For a real design, confirm them against a certified material data sheet.
 - The stress-strain curve in `plotting.py` is a simplified elastic-perfectly-plastic model for illustration, not real tensile test data.
 
@@ -186,7 +202,16 @@ pip install -e ".[dev]"
 pytest tests/ -v
 ```
 
-Each formula-based function is checked against a hand-calculated value, not just run to see that it doesn't crash. CI runs the suite and every example on Python 3.10 through 3.13 for each push and pull request.
+Each formula-based function is checked against a hand-calculated value, not just run to see that it doesn't crash. The fatigue and shaft modules also reproduce worked examples from Shigley's *Mechanical Engineering Design* (10th ed.):
+
+| Example | Quantity | Shigley | Mech Lab |
+|---|---|---|---|
+| 6-10 | Gerber / ASME-elliptic fatigue factor, axially loaded bar | 3.68 / 3.75 | 3.67 / 3.75 |
+| 6-10 | First-cycle yield factor | 5.01 | 5.01 |
+| 7-1 | DE-Goodman / Soderberg / Gerber / ASME-elliptic, shaft shoulder | 1.62 / 1.56 / 1.87 / 1.88 | 1.62 / 1.55 / 1.86 / 1.87 |
+| 7-1 | Shaft yield factor | 4.48 | 4.48 |
+| 7-5 | First critical speed, Rayleigh / Dunkerley / bare shaft | 143.8 / 136.3 / 520 rad/s | 143.9 / 136.2 / 520.4 rad/s |
+ CI runs the suite and every example on Python 3.10 through 3.13 for each push and pull request.
 
 </details>
 
@@ -204,6 +229,8 @@ Mech-Lab/
 │   ├── thermodynamics.py    thermal expansion, ideal gas law, heat transfer
 │   ├── bearing_life.py      L10 bearing life (ISO 281)
 │   ├── column_buckling.py   Euler and Johnson column buckling
+│   ├── fatigue.py           Marin factors, Goodman family, S-N life
+│   ├── shafts.py            DE-Goodman shaft sizing, critical speed
 │   ├── materials_database.py
 │   ├── unit_converter.py
 │   ├── plotting.py          matplotlib figures
