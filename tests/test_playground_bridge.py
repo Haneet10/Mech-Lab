@@ -195,3 +195,56 @@ def test_shaft_without_gear_uses_bare_shaft_speed_and_rejects_aluminium():
     assert math.isclose(r["crit_rpm"], r["crit_shaft_rpm"]) and r["crit_rayleigh_rpm"] is None
     out = call("shaft", {**SHAFT, "material": "aluminum 6061-t6"})
     assert not out["ok"] and "steel" in out["error"]
+
+
+SPRING = dict(d=0.002, D=0.014, Na=8, L0=0.048, Fmin=40.0, Fmax=100.0, wire="a228",
+              end_type="squared-ground", ends="fixed-fixed", criterion="gerber", peened=False)
+
+
+def test_spring_matches_toolkit():
+    from mech_toolkit import springs
+    r = ok("spring", SPRING)
+    direct = springs.spring_analysis(0.002, 0.014, 8, 0.048, F_max=100, F_min=40, wire="a228")
+    assert math.isclose(r["rate"], direct.rate)
+    assert math.isclose(r["nf"], direct.fatigue_factor_of_safety)
+    assert math.isclose(r["nf"], r["others"]["gerber"])
+    # the yield force puts the wire exactly at Ssy
+    assert math.isclose(springs.shear_stress(r["F_yield"], 0.014, 0.002), r["ssy"], rel_tol=1e-9)
+    assert r["y_cr"] is None and r["safe"]  # stable: infinity sent as null
+
+
+def test_spring_reports_bad_geometry():
+    out = call("spring", {**SPRING, "L0": 0.015})
+    assert not out["ok"] and "solid length" in out["error"]
+
+
+JOINT = dict(size="M12", grade="8.8", bolts=4, t1=0.020, mat1="structural steel a36",
+             t2=0.020, mat2="gray cast iron", washers=True, preload_mode="pct", pct=0.75,
+             torque=90.0, K=0.2, Pmax=60e3, Pmin=0.0)
+
+
+def test_joint_matches_toolkit():
+    from mech_toolkit import bolted_joints as bj
+    r = ok("joint", JOINT)
+    layers = [(0.0025, bj.E_STEEL), (0.020, 200e9), (0.020, 110e9), (0.0025, bj.E_STEEL)]
+    direct = bj.joint_analysis("M12", layers, P_max=60e3, bolts=4, preload=0.75 * 84.3e-6 * 600e6,
+                               member_material="steel")
+    assert math.isclose(r["C"], direct.C)
+    assert math.isclose(r["grip"], 0.045)
+    assert math.isclose(r["nf"], direct.fatigue_factor)
+    assert math.isclose(r["pct"], 0.75)
+    # symmetric stack: each cone covers one washer and one whole plate
+    assert len(r["frusta"]) == 4
+
+
+def test_joint_torque_mode_and_errors():
+    r = ok("joint", {**JOINT, "preload_mode": "torque", "torque": 60.0})
+    assert math.isclose(r["Fi"], 60 / (0.2 * 0.012))
+    out = call("joint", {**JOINT, "preload_mode": "pct", "pct": 1.2})
+    assert not out["ok"] and "proof load" in out["error"]
+
+
+def test_catalog_lists_spring_wires_and_threads():
+    cat = ok("catalog", {})
+    assert {w["id"] for w in cat["spring_wires"]} >= {"a228", "a229", "a401"}
+    assert "M12" in cat["threads"] and "10.9" in cat["property_classes"]

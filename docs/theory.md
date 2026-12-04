@@ -131,6 +131,42 @@ Reference: Shigley 10th ed., Ch. 7.
   - Dunkerley (Eq. 7-32): `1/omega^2 = sum(m_i delta_ii)` (slightly low)
   - The shaft's own mass is combined with Dunkerley: `1/omega^2 = 1/omega_masses^2 + 1/omega_shaft^2`
 
+## Springs
+
+Reference: Shigley 10th ed., Ch. 10. Helical compression springs of round wire.
+
+- Spring index `C = D / d` (`D` mean coil diameter). Shigley recommends `4 <= C <= 12` and `3 <= Na <= 15`.
+- Peak shear stress (Eqs. 10-5, 10-7): `tau = KB * 8 F D / (pi d^3)`, Bergsträsser factor `KB = (4C + 2) / (4C - 3)`; the Wahl factor `KW = (4C - 1)/(4C - 4) + 0.615/C` is within about 1.5 % and available for comparison.
+- Rate (Eq. 10-9): `k = d^4 G / (8 D^3 Na)`
+- End types (Table 10-1), with `Ne` inactive coils, `Nt = Na + Ne`:
+  - plain: `Ls = d (Nt + 1)`, `L0 = p Na + d`
+  - plain and ground: `Ls = d Nt`, `L0 = p (Na + 1)`
+  - squared: `Ls = d (Nt + 1)`, `L0 = p Na + 3d`
+  - squared and ground: `Ls = d Nt`, `L0 = p Na + 2d`
+- Wire strength (Eq. 10-14, Table 10-4): `Sut = A / d^m`, `d` in mm, `Sut` in MPa, for A228, A227, A229, A232, A401 and A313. Torsional yield `Ssy` = 45 % of `Sut` for music and hard-drawn wire, 50 % for hardened-and-tempered carbon and low-alloy wire, 35 % for stainless (Table 10-6). `E` and `G` from Table 10-5.
+- Robust linearity: overrun to closure `xi = Fs / Fmax - 1 >= 0.15`; at solid `ns = Ssy / tau_s >= 1.2` so the spring takes no set if it is ever pushed flat.
+- Buckling (Eqs. 10-10 to 10-13): `y_cr = L0 C1' [1 - sqrt(1 - C2' / lambda_eff^2)]`, `lambda_eff = alpha L0 / D`, `C1' = E / (2 (E - G))`, `C2' = 2 pi^2 (E - G) / (2G + E)`; absolutely stable when `L0 < (pi D / alpha) sqrt(2 (E - G) / (2G + E))`. `alpha` = 0.5 (two flat plates), 0.707, 1 (two pivots), 2 (one end free). Shigley's steel shortcut `2.63 D / alpha` assumes `E = 30 Mpsi`, `G = 11.5 Mpsi`; the code uses the wire's own moduli, which gives about 2.5 for music wire.
+- Surge frequency (Eqs. 10-24 to 10-26): `f = (1/2) sqrt(k / m)` between flat plates, `(1/4) sqrt(k / m)` with one end free, active-coil mass `m = pi^2 d^2 D Na rho / 4`. Keep it 15 to 20 times the forcing frequency.
+- Fatigue (Sec. 10-9): Zimmerli's infinite-life data for spring steel under 10 mm, `Ssa = 241 MPa, Ssm = 379 MPa` unpeened, `398 / 534 MPa` peened, with `Ssu = 0.67 Sut` (Eq. 10-30). With `r = tau_a / tau_m`:
+  - Gerber: `Sse = Ssa / (1 - (Ssm / Ssu)^2)`, `Sa = r^2 Ssu^2 / (2 Sse) [-1 + sqrt(1 + (2 Sse / (r Ssu))^2)]`
+  - Goodman: `Sse = Ssa / (1 - Ssm / Ssu)`, `Sa = r Sse Ssu / (r Ssu + Sse)`
+  - Sines: mean stress has no effect in torsion, `Sa = Ssa`
+  - `n_f = Sa / tau_a`
+
+## Bolted Joints
+
+Reference: Shigley 10th ed., Ch. 8. Preloaded through-bolts in tension.
+
+- Threads and property classes: ISO metric coarse (Table 8-1: `d`, pitch, `At`, `Ar`), classes 8.8, 9.8, 10.9, 12.9 (Table 8-11: `Sp`, `Sut`, `Sy`), fully corrected endurance strength of rolled threads (Table 8-17: 129, 140, 162, 190 MPa).
+- Thread length (Eq. 8-14): `LT = 2d + 6` mm for `L <= 125`, `2d + 12` for `L <= 200`, `2d + 25` beyond. Default bolt length: the shortest preferred length (Table A-17) that clears the grip plus a hex nut and two threads.
+- Bolt stiffness (Eq. 8-17): `kb = Ad At E / (Ad lt + At ld)`, with `ld` the unthreaded shank in the grip and `lt = l - ld`.
+- Member stiffness by conical frusta (Eq. 8-20): `k = 0.5774 pi E d / ln[(1.155 t + D - d)(D + d) / ((1.155 t + D + d)(D - d))]`. Two 30° cones grow from the bearing faces (`D = 1.5 d`) and meet at mid-grip; each piece of cone inside one layer is a frustum, and `1/km = sum(1/ki)`. For two equal plates this reduces to Eq. 8-22.
+- Wileman's fit (Eq. 8-23, Table 8-8): `km = E d A exp(B d / l)`, steel `A = 0.78715, B = 0.62873`. Reported only when every layer has the same modulus.
+- Joint constant (Eq. 8-24): `C = kb / (kb + km)`; bolt load `Fb = C P + Fi`, member load `Fm = (1 - C) P - Fi` while the joint is closed.
+- Preload and torque: `Fi = 0.75 At Sp` for reusable joints, `0.90 At Sp` for permanent ones (Eq. 8-31); `T = K Fi d` (Eq. 8-27) with `K` from Table 8-15 (0.30 black, 0.20 zinc, 0.18 lubricated, 0.16 cadmium, 0.12 anti-seize).
+- Safety factors: yield `np = Sp At / (C P + Fi)` (Eq. 8-28), load factor `nL = (Sp At - Fi) / (C P)` (Eq. 8-29), separation `n0 = Fi / (P (1 - C))` (Eq. 8-30).
+- Fatigue, Goodman with the load line starting at the preload (Eq. 8-38): `sigma_i = Fi / At`, `sigma_a = C (Pmax - Pmin) / (2 At)`, `sigma_m = C (Pmax + Pmin) / (2 At) + sigma_i`, `n_f = Se (Sut - sigma_i) / (Sut sigma_a + Se (sigma_m - sigma_i))`.
+
 ## Notes on Assumptions
 
 - Beam formulas assume linear-elastic material behavior, small deflections, and a beam that is long relative to its cross section (Euler-Bernoulli theory, not Timoshenko).

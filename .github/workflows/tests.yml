@@ -30,3 +30,4 @@ jobs:
           python examples/example_gear_train.py
           python examples/example_thermal_expansion.py
           python examples/example_shaft_design.py
+          python examples/example_spring_and_bolt.py

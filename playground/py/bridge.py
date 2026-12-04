@@ -23,11 +23,13 @@ import math
 from mech_toolkit import (
     beam_calculator,
     bearing_life,
+    bolted_joints,
     column_buckling,
     fatigue,
     gear_ratio,
     materials_database,
     shafts,
+    springs,
     stress_analysis,
     thermodynamics,
     unit_converter,
@@ -415,6 +417,98 @@ def shaft(args):
 
 
 # ---------------------------------------------------------------------------
+# 11 Springs
+# ---------------------------------------------------------------------------
+
+
+def spring(args):
+    d, D, Na, L0 = args["d"], args["D"], args["Na"], args["L0"]
+    r = springs.spring_analysis(
+        d, D, Na, L0, F_max=args["Fmax"], F_min=args["Fmin"], wire=args["wire"],
+        end_type=args["end_type"], buckling_ends=args["ends"],
+        criterion=args["criterion"], peened=bool(args.get("peened")),
+    )
+    w = springs.get_wire(args["wire"])
+    # force at which the wire reaches its torsional yield strength
+    F_yield = r.torsional_yield * math.pi * d ** 3 / (8 * r.KB * D)
+    others = {}
+    tau_a, tau_m = (r.tau_max - r.tau_min) / 2, (r.tau_max + r.tau_min) / 2
+    for c in springs.SPRING_CRITERIA:
+        others[c] = springs.fatigue_factor_of_safety(tau_a, tau_m, r.ultimate_strength, c, r.peened)[0]
+    return {
+        "rate": r.rate, "C": r.C, "KB": r.KB, "Nt": r.total_coils, "Ls": r.solid_length,
+        "pitch": r.pitch, "sut": r.ultimate_strength, "ssy": r.torsional_yield,
+        "E": r.E, "G": r.G, "tau_min": r.tau_min, "tau_max": r.tau_max,
+        "tau_solid": r.tau_solid, "F_solid": r.F_solid, "F_yield": F_yield,
+        "ns": r.static_factor_of_safety, "ns_solid": r.solid_factor_of_safety,
+        "nf": r.fatigue_factor_of_safety, "others": others, "overrun": r.overrun,
+        "L_stable": r.stability_length, "y_cr": r.critical_deflection,
+        "buckles": r.buckles, "surge": r.surge_hz, "safe": r.is_safe,
+        "checks": r.checks(), "notes": r.notes, "end_type": r.end_type,
+        "wire_name": w.name, "d_range": list(w.d_range), "report": r.report(),
+    }
+
+
+# ---------------------------------------------------------------------------
+# 12 Bolted joints
+# ---------------------------------------------------------------------------
+
+# ISO 7089 plain washer thickness by size, mm
+_WASHER_T = {"M3": 0.5, "M4": 0.8, "M5": 1.0, "M6": 1.6, "M8": 1.6, "M10": 2.0, "M12": 2.5,
+             "M14": 2.5, "M16": 3.0, "M20": 3.0, "M24": 4.0, "M30": 4.0, "M36": 5.0}
+
+
+def _wileman_material(mat) -> str:
+    cat = mat.category.lower()
+    if "alum" in cat:
+        return "aluminum"
+    if "iron" in cat:
+        return "gray cast iron"
+    if "copper" in cat:
+        return "copper"
+    return "steel"
+
+
+def joint(args):
+    size = args["size"]
+    th = bolted_joints.thread(size)
+    m1, m2 = _material(args["mat1"]), _material(args["mat2"])
+    layers = []
+    tw = _WASHER_T[th.size] * 1e-3 if args.get("washers") else 0.0
+    if tw:
+        layers.append((tw, bolted_joints.E_STEEL))
+    layers += [(args["t1"], m1.elastic_modulus), (args["t2"], m2.elastic_modulus)]
+    if tw:
+        layers.append((tw, bolted_joints.E_STEEL))
+    common = dict(P_max=args["Pmax"], P_min=args["Pmin"], grade=args["grade"],
+                  bolts=int(args["bolts"]), torque_coefficient=args["K"],
+                  member_material=_wileman_material(m1))
+    if args["preload_mode"] == "torque":
+        r = bolted_joints.joint_analysis(size, layers, torque=args["torque"], **common)
+    else:
+        pc = bolted_joints.property_class(args["grade"])
+        r = bolted_joints.joint_analysis(size, layers, preload=args["pct"] * th.At * pc["Sp"], **common)
+    return {
+        "size": r.size, "d": th.d, "pitch": th.pitch, "At": th.At, "nut": th.nut_height,
+        "washer": tw, "L": r.bolt_length, "grip": r.grip, "ld": r.ld, "lt": r.lt,
+        "LT": bolted_joints.thread_length(th.d, r.bolt_length),
+        "kb": r.kb, "km": r.km, "C": r.C,
+        # Wileman's fit is for members of one material (washers ignored)
+        "km_w": (bolted_joints.member_stiffness_wileman(th.d, r.grip, m1.elastic_modulus,
+                                                        _wileman_material(m1))
+                 if m1.elastic_modulus == m2.elastic_modulus else None),
+        "Fi": r.preload, "T": r.torque, "pct": r.preload / (th.At * r.Sp),
+        "P": r.P_max, "Pmin": r.P_min, "P0": r.separation_load,
+        "Fb": r.bolt_load_max, "Fm": r.member_load_max,
+        "np": r.yield_factor, "nL": r.load_factor, "n0": r.separation_factor,
+        "nf": r.fatigue_factor, "sa": r.sigma_a, "sm": r.sigma_m, "si": r.sigma_i,
+        "Sp": r.Sp, "Sut": r.Sut, "Se": r.Se, "governing": r.governing, "safe": r.is_safe,
+        "frusta": [{"t": f[0], "D": f[1], "E": f[2], "k": f[3]} for f in r.frusta],
+        "mat1": _material_info(m1), "mat2": _material_info(m2), "report": r.report(),
+    }
+
+
+# ---------------------------------------------------------------------------
 # 07 Materials
 # ---------------------------------------------------------------------------
 
@@ -472,6 +566,10 @@ def catalog(_args=None):
         "units": unit_options(),
         "end_conditions": list(column_buckling.END_CONDITIONS.keys()),
         "finishes": list(fatigue.SURFACE_FINISH.keys()),
+        "spring_wires": [{"id": k, "name": w.name, "d_range": list(w.d_range)}
+                         for k, w in springs.WIRES.items()],
+        "threads": list(bolted_joints.METRIC_COARSE),
+        "property_classes": list(bolted_joints.PROPERTY_CLASSES),
     }
 
 
@@ -480,6 +578,7 @@ def catalog(_args=None):
 HANDLERS = {
     "beam": beam, "stress": stress, "gears": gears, "thermal": thermal,
     "bearing": bearing, "buckling": buckling, "fatigue": fatigue_check, "shaft": shaft,
+    "spring": spring, "joint": joint,
     "materials": materials,
     "units": units, "catalog": catalog,
 }

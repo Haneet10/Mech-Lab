@@ -5,6 +5,8 @@ import { NOTES, ABOUT } from "./content.js";
 import { History } from "./history.js";
 import { esc, fmt } from "./viz.js";
 
+const MOD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="];
+
 const $ = (s, el = document) => el.querySelector(s);
 const REPO = "https://github.com/Haneet10/Mech-Lab";
 const byId = Object.fromEntries(MODULES.map((m) => [m.id, m]));
@@ -57,7 +59,7 @@ function buildRail() {
   nav.innerHTML = MODULES.map((m) =>
     `<a class="rail-item" href="#${m.id}" data-route="${m.id}">` +
     `<span class="rail-num">${m.num}</span><span class="rail-name">${esc(m.title)}</span>` +
-    `<kbd class="rail-key">${Number(m.num) % 10}</kbd></a>`).join("");
+    `<kbd class="rail-key">${MOD_KEYS[Number(m.num) - 1] ?? ""}</kbd></a>`).join("");
 }
 
 function setActiveRail() {
@@ -536,6 +538,8 @@ function initTheme() {
 
 // ------------------------------------------------------------------ keyboard
 
+// The number row, left to right: 1-9, 0, -, = pick modules 01-12.
+
 window.addEventListener("keydown", (e) => {
   const mod = e.ctrlKey || e.metaKey;
   const k = e.key.toLowerCase();
@@ -544,8 +548,9 @@ window.addEventListener("keydown", (e) => {
   if (mod || e.altKey) return;
   const typing = e.target.closest?.("input, select, textarea, [contenteditable]");
   if (typing) return;
-  if (/^[1-9]$/.test(e.key) && MODULES[+e.key - 1]) { go(MODULES[+e.key - 1].id); return; }
-  if (e.key === "0") go(MODULES[9]?.id ?? "about");
+  const slot = MOD_KEYS.indexOf(e.key);
+  if (slot >= 0 && MODULES[slot]) { go(MODULES[slot].id); return; }
+  if (e.key === "0") go("about");
 });
 
 document.addEventListener("click", (e) => {

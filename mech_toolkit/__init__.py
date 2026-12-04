@@ -5,7 +5,8 @@ Mechanical Engineering Toolkit
 A Python package for common mechanical engineering hand calculations:
 beam deflection and stress, torsion and shear, gear trains, thermal
 expansion and heat transfer, bearing life, column buckling, fatigue, shaft
-design, unit conversion, and a material property database.
+design, helical springs, bolted joints, unit conversion, and a material
+property database.
 
 Quick start:
 
@@ -32,6 +33,8 @@ from mech_toolkit import (
     column_buckling,
     fatigue,
     shafts,
+    springs,
+    bolted_joints,
 )
 
 
@@ -56,5 +59,7 @@ __all__ = [
     "column_buckling",
     "fatigue",
     "shafts",
+    "springs",
+    "bolted_joints",
     "plotting",
 ]

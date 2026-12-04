@@ -90,6 +90,28 @@ export const NOTES = {
     result: "The blue curve is the safety factor for every diameter; where it crosses the orange target line is the smallest shaft that works. The speed strip below shows how close the running speed gets to the whirl speed.",
     source: "Budynas & Nisbett, Shigley's Mechanical Engineering Design, 10th ed., Ch. 7. Tests reproduce Examples 7-1 and 7-5.",
   },
+  springs: {
+    purpose: "Valves, clutches, latches and suspension all rely on a coil spring pushing back with the right force, millions of times, without sagging, snapping or bowing sideways. This module checks one from its wire, diameter, coil count and length.",
+    approach: [
+      "Treats the coil as a twisted wire: the rate comes from the shear modulus, and the peak stress on the inside of each coil uses the Bergsträsser factor for curvature and direct shear.",
+      "Wire strength depends on its diameter (thinner wire is drawn harder), so it uses the Sut = A / dᵐ fits for six standard spring wires, with torsional yield as a fraction of that.",
+      "Fatigue uses Zimmerli's data for spring steel, which is independent of wire size and strength, through the Gerber, Goodman or Sines criterion on the load line from the installed force.",
+      "Buckling uses the critical-deflection formula for the chosen seats, and the surge frequency the first natural frequency of the active coils.",
+    ],
+    result: "The drawing is to scale at four lengths: free, installed, working and solid. Below, the operating stroke sits on the force-deflection line, with the yield force and the buckling point marked if they fall in range.",
+    source: "Budynas & Nisbett, Shigley's Mechanical Engineering Design, 10th ed., Ch. 10. Tests reproduce Examples 10-1 and 10-4.",
+  },
+  joints: {
+    purpose: "Flanges, cylinder heads and machine frames are held together by preloaded bolts. Tightened properly, a bolt barely notices the load trying to pull the joint apart; tightened too little, it carries all of it and fails in fatigue. This module shows why.",
+    approach: [
+      "Bolt stiffness adds the unthreaded shank and the threaded length in series, with the thread length from the ISO rule for the chosen bolt length.",
+      "Member stiffness uses 30° pressure cones from each bearing face, split into frusta wherever they cross into a different plate or washer, and compares the result with Wileman's finite-element fit.",
+      "The joint constant C decides how much of the external load reaches the bolt. Yield, load factor, separation and Goodman fatigue are all checked, and the lowest governs.",
+      "Preload comes from a percentage of the proof load or from the tightening torque through T = K·Fi·d.",
+    ],
+    result: "The section is drawn to scale with the pressure cones shaded. The joint diagram shows the bolt and plate springs meeting at the preload, and how the external load P splits between them.",
+    source: "Budynas & Nisbett, Shigley's Mechanical Engineering Design, 10th ed., Ch. 8 (Tables 8-1, 8-11, 8-15, 8-17).",
+  },
   materials: {
     purpose: "Every calculation needs material properties. Instead of retyping them each time, the toolkit keeps one database that every module reads from.",
     approach: [

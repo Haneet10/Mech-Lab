@@ -11,6 +11,7 @@
 // To add a module: add an entry here, a handler in py/bridge.py, and notes
 // in content.js. The rest of the app picks it up automatically.
 
+import { springsMod, jointsMod } from "./machine.js";
 import { esc, fmt, fixed, linear, log, niceDomain, path, area, frame, svg, arrowDown, dim, wall, pin, roller, groundH, gearPath } from "./viz.js";
 
 const MM = 1e-3, KN = 1e3, MPA = 1e6;
@@ -1067,7 +1068,7 @@ const units = {
     : `from mech_toolkit import unit_converter\n\nprint(unit_converter.convert_${i.category}(${i.value}, "${i.from}", "${i.to}"))`,
 };
 
-export const MODULES = [beams, stress, gears, thermal, bearings, buckling, materials, units, fatigueMod, shaftsMod];
+export const MODULES = [beams, stress, gears, thermal, bearings, buckling, materials, units, fatigueMod, shaftsMod, springsMod, jointsMod];
 MODULES.forEach((m, k) => (m.num = String(k + 1).padStart(2, "0")));
 
 export function defaults(mod) {

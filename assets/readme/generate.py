@@ -659,6 +659,81 @@ def g_shafts(x, y, t):
     return "".join(o)
 
 
+def _coil_path(cx, y_base, length, turns, r):
+    """Front strands of a helix seen from the side, as one zigzag path."""
+    pts = []
+    pitch = length / turns
+    for k in range(turns * 2 + 1):
+        x = cx - r if k % 2 == 0 else cx + r
+        pts.append(f"{f(x)} {f(y_base - k * pitch / 2)}")
+    return "M" + "L".join(pts)
+
+
+def g_springs(x, y, t):
+    """A coil spring easing between its installed and working lengths."""
+    D = 6.0
+    cx, base, r, turns = x + 78, y + 118, 22, 7
+    long_, short = 96, 64
+    kt = [0, 0.4, 0.5, 0.9, 1]
+    a, b = _coil_path(cx, base, long_, turns, r), _coil_path(cx, base, short, turns, r)
+    o = [f'<line x1="{cx - 40}" y1="{base}" x2="{cx + 40}" y2="{base}" stroke="{t["steel"]}" stroke-width="1.6"/>',
+         f'<path d="{a}" fill="none" stroke="{t["steel"]}" stroke-width="3.2" stroke-linejoin="round">'
+         + anim("d", kt, [a, a, b, b, a], D) + '</path>',
+         f'<rect x="{cx - 30}" y="{base - long_ - 6}" width="60" height="6" fill="{t["steel_fill"]}" stroke="{t["steel"]}" stroke-width="1.2">'
+         + anim("y", kt, [base - long_ - 6, base - long_ - 6, base - short - 6, base - short - 6, base - long_ - 6], D) + '</rect>']
+    # force-deflection line with the point riding along it
+    px, py, pw, ph = x + 136, y + 112, 84, 84
+    o += [f'<line x1="{px}" y1="{py}" x2="{px + pw}" y2="{py}" stroke="{t["faint"]}"/>',
+          f'<line x1="{px}" y1="{py}" x2="{px}" y2="{py - ph}" stroke="{t["faint"]}"/>',
+          f'<line x1="{px}" y1="{py}" x2="{px + pw}" y2="{py - ph}" stroke="{t["result"]}" stroke-width="1.8"/>',
+          text(px + pw, py + 14, "δ", t, size=10, color="muted", anchor="end"),
+          text(px - 4, py - ph + 6, "F", t, size=10, color="muted", anchor="end"),
+          f'<circle r="4.5" fill="{t["load"]}" cx="{px + 24}" cy="{py - 24}">'
+          + anim("cx", kt, [px + 24, px + 24, px + 66, px + 66, px + 24], D)
+          + anim("cy", kt, [py - 24, py - 24, py - 66, py - 66, py - 24], D) + '</circle>']
+    return "".join(o)
+
+
+def g_joints(x, y, t):
+    """Bolted section with its pressure cones; the external load breathes in and out."""
+    D = 6.0
+    cx, top, bot, half = x + 66, y + 34, y + 98, 52
+    mid = (top + bot) / 2
+    o = []
+    for y0, y1 in ((top, mid), (mid, bot)):
+        for sg in (-1, 1):
+            xa, xb = (cx - half, cx - 8) if sg < 0 else (cx + 8, cx + half)
+            o.append(f'<rect x="{xa}" y="{y0}" width="{xb - xa}" height="{y1 - y0}" fill="{t["steel_fill"]}" stroke="{t["steel"]}" stroke-width="1.2"/>')
+    for sg in (-1, 1):
+        o.append(f'<path d="M{cx + sg * 14} {top}L{cx + sg * 32} {mid}L{cx + sg * 14} {bot}L{cx + sg * 8} {bot}L{cx + sg * 8} {top}Z" '
+                 f'fill="{t["result"]}" fill-opacity="0.14" stroke="{t["result"]}" stroke-dasharray="3 2"/>')
+    o += [f'<rect x="{cx - 14}" y="{top - 10}" width="28" height="10" fill="{t["steel_fill"]}" stroke="{t["steel"]}" stroke-width="1.3"/>',
+          f'<rect x="{cx - 7}" y="{top}" width="14" height="{bot - top + 16}" fill="{t["steel_fill"]}" stroke="{t["steel"]}" stroke-width="1.3"/>',
+          f'<rect x="{cx - 14}" y="{bot}" width="28" height="11" fill="{t["steel_fill"]}" stroke="{t["steel"]}" stroke-width="1.3"/>']
+    # joint diagram: bolt line, member line, and the load P between them
+    px, py, w, h = x + 140, y + 112, 84, 92
+    bx, by = px + 40, py - 52            # preload point
+    kt = [0, 0.4, 0.5, 0.9, 1]
+    lo, hi = 0.15, 1.0
+    def at(s):                            # external load scale s -> (x, bolt y, member y)
+        xx = bx + 14 * s
+        return xx, by - 14 * s * (52 / 40), by + 14 * s * (52 / 44)
+    (x0, b0, m0), (x1, b1, m1) = at(lo), at(hi)
+    o += [f'<line x1="{px}" y1="{py}" x2="{px + w}" y2="{py}" stroke="{t["faint"]}"/>',
+          f'<line x1="{px}" y1="{py}" x2="{px}" y2="{py - h}" stroke="{t["faint"]}"/>',
+          f'<line x1="{px}" y1="{py}" x2="{px + 70}" y2="{f(py - 70 * 52 / 40)}" stroke="{t["result"]}" stroke-width="1.8"/>',
+          f'<line x1="{bx + 44}" y1="{py}" x2="{bx - 22}" y2="{f(by - 22 * 52 / 44)}" stroke="{t["steel"]}" stroke-width="1.5"/>',
+          f'<circle cx="{bx}" cy="{by}" r="3" fill="{t["result"]}"/>',
+          f'<line stroke="{t["load"]}" stroke-width="2" x1="{f(x0)}" x2="{f(x0)}" y1="{f(b0)}" y2="{f(m0)}">'
+          + anim("x1", kt, [f(x0), f(x0), f(x1), f(x1), f(x0)], D)
+          + anim("x2", kt, [f(x0), f(x0), f(x1), f(x1), f(x0)], D)
+          + anim("y1", kt, [f(b0), f(b0), f(b1), f(b1), f(b0)], D)
+          + anim("y2", kt, [f(m0), f(m0), f(m1), f(m1), f(m0)], D) + '</line>',
+          text(px + w, py + 14, "δ", t, size=10, color="muted", anchor="end"),
+          text(px - 4, py - h + 6, "F", t, size=10, color="muted", anchor="end")]
+    return "".join(o)
+
+
 MODULES = [
     ("01", "BEAMS", "beam_calculator", "How far it bends, and will it hold.", g_beams),
     ("02", "STRESS", "stress_analysis", "Shear, torsion, Mohr's circle, von Mises.", g_stress),
@@ -670,16 +745,18 @@ MODULES = [
     ("08", "UNITS", "unit_converter", "Imperial ↔ SI for every quantity.", g_units),
     ("09", "FATIGUE", "fatigue", "Goodman, Gerber, S-N life, Marin factors.", g_fatigue),
     ("10", "SHAFTS", "shafts", "DE-Goodman sizing and critical speed.", g_shafts),
+    ("11", "SPRINGS", "springs", "Rate, buckling, surge, Zimmerli fatigue.", g_springs),
+    ("12", "JOINTS", "bolted_joints", "Preload, joint constant, bolt fatigue.", g_joints),
 ]
 
 
 def modules(t) -> str:
-    cols, rows = 5, 2
+    cols, rows = 4, 3
     cw, ch = 320, 250
     W, H = cols * cw, rows * ch
     o = [svg_open(W, H, "Mech Lab modules",
-                  "Ten animated diagrams, one for each module: beams, stress, gears, thermal, "
-                  "bearings, buckling, materials, units, fatigue and shafts.")]
+                  "Twelve animated diagrams, one for each module: beams, stress, gears, thermal, "
+                  "bearings, buckling, materials, units, fatigue, shafts, springs and bolted joints.")]
     o.append(f'<rect width="{W}" height="{H}" fill="{t["bg"]}"/>')
     for i, (num, name, mod, blurb, glyph) in enumerate(MODULES):
         c, r = i % cols, i // cols
