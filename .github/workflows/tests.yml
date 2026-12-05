@@ -31,3 +31,9 @@ jobs:
           python examples/example_thermal_expansion.py
           python examples/example_shaft_design.py
           python examples/example_spring_and_bolt.py
+      - name: Run the mech command line
+        run: |
+          mech --version
+          mech beam --span 2m --load 400N --width 25mm --height 60mm
+          mech shaft --ma 150Nm --tm 120Nm --kf 1.7 --kfs 1.5 --n 2 --json > /dev/null
+          mech joint --size M12 --bolts 4 --pmax 60kN --layer 20mm:steel --layer 20mm:cast-iron

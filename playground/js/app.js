@@ -4,6 +4,8 @@ import { MODULES, defaults } from "./modules.js";
 import { NOTES, ABOUT } from "./content.js";
 import { History } from "./history.js";
 import { esc, fmt } from "./viz.js";
+import { CLI } from "./cli.js";
+import { initPalette, open as openPalette } from "./palette.js";
 
 const MOD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="];
 
@@ -11,6 +13,18 @@ const $ = (s, el = document) => el.querySelector(s);
 const REPO = "https://github.com/Haneet10/Mech-Lab";
 const byId = Object.fromEntries(MODULES.map((m) => [m.id, m]));
 const motionOK = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// Modules keep their catalogue numbers (and number-row keys); the rail and
+// the palette group them by discipline.
+const GROUPS = [
+  ["Mechanics of materials", ["beams", "stress", "buckling", "thermal"]],
+  ["Machine design", ["gears", "bearings", "fatigue", "shafts", "springs", "joints"]],
+  ["Reference", ["materials", "units"]],
+];
+GROUPS.forEach(([name, ids]) => ids.forEach((id) => (byId[id].group = name)));
+const keyOf = (m) => MOD_KEYS[Number(m.num) - 1] ?? "";
+let codeView = "python";
+try { codeView = localStorage.getItem("mechlab-code") === "terminal" ? "terminal" : "python"; } catch { /* storage blocked */ }
 
 // ------------------------------------------------------------------ state
 
@@ -56,10 +70,12 @@ const engine = (() => {
 
 function buildRail() {
   const nav = $("#rail-list");
-  nav.innerHTML = MODULES.map((m) =>
-    `<a class="rail-item" href="#${m.id}" data-route="${m.id}">` +
-    `<span class="rail-num">${m.num}</span><span class="rail-name">${esc(m.title)}</span>` +
-    `<kbd class="rail-key">${MOD_KEYS[Number(m.num) - 1] ?? ""}</kbd></a>`).join("");
+  nav.innerHTML = GROUPS.map(([name, ids]) =>
+    `<div class="rail-group" role="group" aria-label="${esc(name)}"><p class="rail-group-name">${esc(name)}</p>` +
+    ids.map((id) => byId[id]).map((m) =>
+      `<a class="rail-item" href="#${m.id}" data-route="${m.id}">` +
+      `<span class="rail-num">${m.num}</span><span class="rail-name">${esc(m.title)}</span>` +
+      `<kbd class="rail-key">${keyOf(m)}</kbd></a>`).join("") + `</div>`).join("");
 }
 
 function setActiveRail() {
@@ -91,7 +107,7 @@ function render({ animate = true } = {}) {
   const n = NOTES[mod.id] || {};
   main.innerHTML = `
     <header class="mod-head">
-      <div class="mod-kicker"><span class="mod-num">${mod.num}</span><span class="sep">/</span>
+      <div class="mod-kicker"><span class="mod-num">${mod.num}</span><span class="sep">/</span><span class="mod-group">${esc(mod.group)}</span><span class="sep">/</span>
         <a class="mod-src" href="${REPO}/blob/main/mech_toolkit/${mod.py}.py" target="_blank" rel="noopener">mech_toolkit.${mod.py}</a></div>
       <h1 class="mod-title">${esc(mod.title)}</h1>
       <p class="mod-lede">${esc(mod.tagline)}</p>
@@ -116,13 +132,21 @@ function render({ animate = true } = {}) {
     </section>
 
     <section class="code">
-      <header><span>Python · reproduce this result</span><button class="btn ghost small" id="copy-code" type="button">Copy</button></header>
-      <pre><code id="code"></code></pre>
+      <header>
+        <div class="code-tabs" role="tablist" aria-label="Reproduce this result">
+          <button type="button" role="tab" id="tab-python" aria-controls="code-panel" data-view="python">Python</button>
+          <button type="button" role="tab" id="tab-terminal" aria-controls="code-panel" data-view="terminal">Terminal</button>
+        </div>
+        <span class="code-cap">reproduce this result</span>
+        <button class="btn ghost small" id="copy-code" type="button">Copy</button>
+      </header>
+      <pre id="code-panel" role="tabpanel"><code id="code"></code></pre>
     </section>`;
   buildForm(mod);
   $("#reset").onclick = () => change(() => { state.inputs[mod.id] = defaults(mod); }, `Reset ${mod.title}`, null, true);
   $("#share").onclick = () => copy(location.href, "Link copied");
-  $("#copy-code").onclick = () => copy($("#code").textContent, "Python copied");
+  $("#copy-code").onclick = () => copy(codeText(), codeView === "terminal" ? "Command copied" : "Python copied");
+  wireCodeTabs();
   skeletonResults(mod);
   compute();
 }
@@ -374,7 +398,7 @@ function showResult(mod, i, r, ms) {
     `</div>`).join("");
   $("#reading").innerHTML = mod.reading(r, i);
   $("#viz").innerHTML = mod.viz(r, i, { motion: motionOK });
-  $("#code").innerHTML = highlight(mod.code(i, materialName));
+  paintCode(mod, i);
   setStatus("ready", `Python ${engineInfo?.python ?? ""} · ${ms < 1 ? "<1" : fmt(ms, 2)} ms`);
 }
 
@@ -393,6 +417,60 @@ const materialName = (key) => {
   const m = catalog?.materials.find((q) => q.id === key);
   return m && m.name.toLowerCase() === key ? m.name : key;
 };
+
+const materialInfo = (key) => catalog?.materials.find((q) => q.id === key);
+
+const INSTALL = "# pip install git+https://github.com/Haneet10/Mech-Lab";
+
+function terminalText(mod, i) {
+  const cmd = CLI[mod.id]?.(i, materialInfo);
+  return cmd ? `${INSTALL}\n${cmd}` : `${INSTALL}\n# This problem has no command-line form yet; use the Python tab.`;
+}
+
+function codeText() {
+  const mod = byId[state.route];
+  const i = state.inputs[mod.id];
+  return codeView === "terminal" ? terminalText(mod, i).split("\n").slice(1).join("\n") : mod.code(i, materialName);
+}
+
+function paintCode(mod, i) {
+  const el = $("#code");
+  if (!el) return;
+  el.innerHTML = codeView === "terminal" ? highlightShell(terminalText(mod, i)) : highlight(mod.code(i, materialName));
+  document.querySelectorAll(".code-tabs [role=tab]").forEach((b) => {
+    const on = b.dataset.view === codeView;
+    b.setAttribute("aria-selected", on);
+    b.tabIndex = on ? 0 : -1;
+  });
+  $("#code-panel")?.setAttribute("aria-labelledby", `tab-${codeView}`);
+}
+
+function setCodeView(view, focus = false) {
+  codeView = view;
+  try { localStorage.setItem("mechlab-code", view); } catch { /* ignore */ }
+  if (state.route !== "about") paintCode(byId[state.route], state.inputs[state.route]);
+  if (focus) $(`#tab-${view}`)?.focus();
+}
+
+function wireCodeTabs() {
+  const tabs = $(".code-tabs");
+  tabs.addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) setCodeView(b.dataset.view); });
+  tabs.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); setCodeView(codeView === "python" ? "terminal" : "python", true); }
+  });
+  paintCode(byId[state.route], state.inputs[state.route]);
+}
+
+// shell highlighter: comments, the command, --flags, values
+function highlightShell(src) {
+  return src.split("\n").map((line) => {
+    if (line.startsWith("#")) return `<span class="c">${esc(line)}</span>`;
+    return esc(line)
+      .replace(/^(\s*)(mech)( \w+)/, '$1<span class="p">&#36;</span> <span class="k">$2</span><span class="cmd">$3</span>')
+      .replace(/(\s)(--[\w-]+)/g, '$1<span class="f">$2</span>')
+      .replace(/(\s)('[^']*')/g, '$1<span class="s">$2</span>');
+  }).join("\n");
+}
 
 // tiny Python highlighter: comments, strings, numbers, keywords
 function highlight(src) {
@@ -568,11 +646,37 @@ document.addEventListener("keydown", (e) => {
   if ((e.key === "Enter" || e.key === " ") && e.target.matches?.("[data-set][role=button]")) { e.preventDefault(); e.target.click(); }
 });
 
+// ------------------------------------------------------------------ command palette
+
+function paletteItems() {
+  const mods = GROUPS.flatMap(([, ids]) => ids.map((id) => byId[id])).map((m) => ({
+    group: m.group, tag: m.num, title: m.title, hint: m.tagline, key: keyOf(m),
+    keywords: `${m.py} ${m.id}`, run: () => go(m.id),
+  }));
+  const inMod = state.route !== "about";
+  const here = inMod ? byId[state.route] : null;
+  const actions = [
+    { title: "About Mech Lab", hint: "what this is and how it is tested", tag: "00", run: () => go("about") },
+    { title: "Switch light / dark theme", hint: "", tag: "◐", keywords: "theme dark light mode", run: () => $("#theme").click() },
+    inMod && { title: `Reset ${here.title}`, hint: "back to the example inputs", tag: "↺", keywords: "defaults clear", run: () => $("#reset").click() },
+    inMod && { title: "Copy link to this calculation", hint: "the inputs are in the URL", tag: "⧉", keywords: "share url", run: () => copy(location.href, "Link copied") },
+    inMod && { title: "Copy as Python", hint: "the mech_toolkit calls behind this result", tag: "py", keywords: "code script", run: () => copy(here.code(state.inputs[here.id], materialName), "Python copied") },
+    inMod && CLI[here.id]?.(state.inputs[here.id], materialInfo) && { title: "Copy as terminal command", hint: "the same result from the mech CLI", tag: "$", keywords: "cli shell bash command line", run: () => copy(CLI[here.id](state.inputs[here.id], materialInfo), "Command copied") },
+    history.canUndo && { title: "Undo", hint: history.past[history.past.length - 1].label, tag: "⤺", key: "Ctrl Z", run: undo },
+    history.canRedo && { title: "Redo", hint: history.future[history.future.length - 1].label, tag: "⤻", run: redo },
+    { title: "View source on GitHub", hint: "Haneet10/Mech-Lab", tag: "↗", keywords: "repo code github", run: () => window.open(REPO, "_blank", "noopener") },
+  ].filter(Boolean).map((a) => ({ group: "Actions", ...a }));
+  return [...mods, ...actions];
+}
+
 // ------------------------------------------------------------------ boot
 
 function boot() {
   buildRail();
   initTheme();
+  initPalette(paletteItems);
+  $("#open-palette").onclick = openPalette;
+  if (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) $(".find-key").textContent = "⌘K";
   $("#undo").onclick = undo;
   $("#redo").onclick = redo;
   const h = readHash();

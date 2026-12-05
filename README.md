@@ -70,7 +70,51 @@ cd Mech-Lab
 pip install -e .
 ```
 
-Then try any of the examples, or open the desktop app:
+### From the terminal
+
+Installing adds a `mech` command with one subcommand per module. Type values with their units and it converts them; the answer comes back as a table with units and a pass/fail line.
+
+```console
+$ mech shaft --ma 150Nm --tm 120Nm --kf 1.7 --kfs 1.5 --n 2 --reliability 0.99
+
+  Shaft design for n = 2, DE-Goodman
+  ────────────────────────────────────────────────────────
+  Inputs
+    Alternating moment Ma        150.0  N·m
+    Mean torque Tm               120.0  N·m
+    Kf / Kfs                  1.7 / 1.5
+    Material                  AISI 1045 Steel (normalized)
+
+  Section
+    Minimum diameter             32.48  mm
+    Se (corrected)               178.0  MPa
+    von Mises σa′                75.79  MPa
+    von Mises σm′                46.33  MPa
+    Fatigue safety factor         2.00
+    First-cycle yield factor      4.22
+
+  PASS  use at least 32.48 mm; safety factor 2.00, governed by fatigue
+```
+
+| Command | What it answers |
+|---|---|
+| `mech beam` | deflection, bending stress and safety factor for four support/load cases |
+| `mech stress` | principal stresses, Mohr's circle, von Mises and Tresca safety factors |
+| `mech gears` | ratio, output speed, torque and power through a multi-stage train |
+| `mech thermal` | free expansion and the stress if the ends are held |
+| `mech bearing` | L10 life, or the catalogue rating a target life needs |
+| `mech buckling` | Euler or Johnson critical load and safety factor |
+| `mech fatigue` | Marin-corrected endurance limit, Goodman-family safety, S-N life |
+| `mech shaft` | DE-Goodman check of a diameter, or the smallest diameter for a target n |
+| `mech spring` | rate, solid and buckling checks, Zimmerli fatigue, Shigley's guidelines |
+| `mech joint` | bolt and member stiffness, preload and torque, yield, separation and fatigue factors |
+| `mech convert`, `mech materials` | unit conversion and the material table |
+
+Every command takes `--json` for scripts (SI values, `null` for infinite) and `--help` for its options and an example. Values accept `2kN`, `300mm`, `36ksi`, `45Nm`, `1750rpm`, `100F` and so on; a bare number is SI (in zsh write `Nm` rather than `N*m`, or quote it, so the shell doesn't treat `*` as a wildcard). The exit status is 0 when the design passes, 1 when it fails a check and 2 when the input is wrong, so `mech` can gate a design script. Every tab of the live playground also shows the matching `mech` command under **Terminal**.
+
+### Examples and the desktop app
+
+Try any of the examples, or open the desktop app:
 
 ```bash
 python examples/example_beam_analysis.py

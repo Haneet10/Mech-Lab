@@ -19,6 +19,9 @@ setup(
     extras_require={
         "dev": ["pytest>=7.0"],
     },
+    entry_points={
+        "console_scripts": ["mech=mech_toolkit.cli:main"],
+    },
     python_requires=">=3.10",
     classifiers=[
         "Programming Language :: Python :: 3",

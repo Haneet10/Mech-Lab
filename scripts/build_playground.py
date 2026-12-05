@@ -34,7 +34,7 @@ PKG = ROOT / "mech_toolkit"
 OUT = ROOT / "_site"
 
 # Modules that need a desktop or plotting stack the browser doesn't have.
-SKIP = {"gui.py", "plotting.py"}
+SKIP = {"gui.py", "plotting.py", "cli.py", "__main__.py"}  # desktop-only
 
 
 def count_tests() -> int:

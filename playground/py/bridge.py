@@ -561,7 +561,7 @@ def unit_options():
 def catalog(_args=None):
     """Everything the UI needs to build its dropdowns."""
     return {
-        "materials": [{"id": k, "name": m.name, "category": m.category}
+        "materials": [{"id": k, "name": m.name, "category": m.category, "E": m.elastic_modulus}
                       for k, m in _materials().items()],
         "units": unit_options(),
         "end_conditions": list(column_buckling.END_CONDITIONS.keys()),
