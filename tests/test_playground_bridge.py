@@ -7,6 +7,8 @@ a message instead of crashing.
 """
 
 import json
+
+import pytest
 import math
 import os
 import sys
@@ -51,6 +53,29 @@ def test_beam_matches_toolkit_for_every_case():
         assert math.isclose(max(abs(y) for y in r["y"]), ref.max_deflection, rel_tol=1e-6)
         # bending moment diagram peaks at the reported max moment
         assert math.isclose(max(abs(m) for m in r["M"]), abs(ref.max_moment), rel_tol=1e-3)
+
+
+def test_beam_offset_point_load_uses_the_general_case():
+    I, c = beam_calculator.rectangular_section(0.025, 0.060)
+    r = ok("beam", {**BEAM, "support": "simple", "a": 0.5})
+    ref = beam_calculator.simply_supported_point_load(2.0, 400.0, 0.5, I, c, "structural steel a36")
+    assert r["max_moment"] == pytest.approx(ref.max_moment)
+    assert r["max_deflection"] == pytest.approx(ref.max_deflection)
+    assert r["reactions"]["R1"] == pytest.approx(300.0)
+    assert r["reactions"]["R2"] == pytest.approx(100.0)
+    # the moment diagram peaks under the load, the deflection does not
+    assert max(r["M"]) == pytest.approx(ref.max_moment, rel=2e-2)
+    assert max(r["y"]) == pytest.approx(ref.max_deflection, rel=1e-4)
+    assert 0.5 < r["x_peak"] < 1.0
+    # at midspan the result is the familiar PL/4 case
+    mid = ok("beam", {**BEAM, "support": "simple", "a": 1.0})
+    assert mid["max_moment"] == pytest.approx(400.0 * 2.0 / 4)
+    assert mid["reactions"] == {"R1": 200.0, "R2": 200.0}
+
+
+def test_beam_load_off_the_span_is_an_error_message():
+    out = call("beam", {**BEAM, "support": "simple", "a": 2.5})
+    assert not out["ok"] and "between the supports" in out["error"]
 
 
 def test_beam_bad_tube_is_an_error_message():

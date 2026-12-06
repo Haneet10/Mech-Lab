@@ -29,7 +29,8 @@ function command(sub, flags) {
 const BEAM_CASE = { "cantilever.point": "cantilever-point", "cantilever.udl": "cantilever-udl", "simple.point": "simple-center", "simple.udl": "simple-udl" };
 
 export const CLI = {
-  beams: (i) => command("beam", [`--case ${BEAM_CASE[`${i.support}.${i.load_type}`]}`, `--span ${n(i.L)}m`, `--load ${n(i.P)}N`,
+  beams: (i) => command("beam", [i.support === "simple" && i.load_type === "point" && i.pos !== 50
+    ? `--case simple-point --at ${n((i.pos / 100) * i.L)}m` : `--case ${BEAM_CASE[`${i.support}.${i.load_type}`]}`, `--span ${n(i.L)}m`, `--load ${n(i.P)}N`,
     ...section(i), `--material ${quote(i.material)}`]),
 
   stress: (i) => command("stress", [`--sx ${n(i.sx)}MPa`, `--sy ${n(i.sy)}MPa`, `--txy ${n(i.txy)}MPa`, `--material ${quote(i.material)}`]),

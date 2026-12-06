@@ -12,7 +12,7 @@
 // in content.js. The rest of the app picks it up automatically.
 
 import { springsMod, jointsMod } from "./machine.js";
-import { esc, fmt, fixed, linear, log, niceDomain, path, area, frame, svg, arrowDown, dim, wall, pin, roller, groundH, gearPath } from "./viz.js";
+import { esc, fmt, fixed, linear, log, niceDomain, path, area, frame, svg, arrowDown, dim, wall, pin, roller, groundH, gearPath, COMPACT_W } from "./viz.js";
 
 const MM = 1e-3, KN = 1e3, MPA = 1e6;
 
@@ -47,6 +47,9 @@ const statusCell = (safe, fos, okWord = "Safe", badWord = "Fails") => ({
 
 // ===================================================================== 01 BEAMS
 
+/** A simply supported point load away from midspan uses the general case. */
+export const offsetLoad = (i) => i.support === "simple" && i.load_type === "point" && i.pos !== 50;
+
 const beams = {
   id: "beams",
   title: "Beams",
@@ -57,10 +60,11 @@ const beams = {
     { key: "load_type", label: "Load", type: "seg", def: "point", options: [["point", "Point load"], ["udl", "Spread evenly"]] },
     { key: "L", label: "Span L", type: "number", unit: "m", def: 2, min: 0.2, max: 10, step: 0.05 },
     { key: "P", label: (i) => (i.load_type === "udl" ? "Total load" : "Load P"), type: "number", unit: "N", def: 400, min: 0, max: 20000, step: 10 },
+    { key: "pos", label: "Load position a", type: "number", unit: "% of L", def: 50, min: 2, max: 98, step: 1, hint: "distance from the left support", when: (i) => i.support === "simple" && i.load_type === "point" },
     ...sectionFields,
     materialField("structural steel a36"),
   ],
-  request: (i) => ({ name: "beam", args: { support: i.support, load_type: i.load_type, L: i.L, P: i.P, material: i.material, ...sectionArgs(i) } }),
+  request: (i) => ({ name: "beam", args: { support: i.support, load_type: i.load_type, L: i.L, P: i.P, material: i.material, ...sectionArgs(i), ...(offsetLoad(i) ? { a: (i.pos / 100) * i.L } : {}) } }),
   results: (r) => [
     { label: "Max stress", value: fmt(r.max_stress / MPA), unit: "MPa", tone: "result" },
     { label: "Max deflection", value: fmt(r.max_deflection / MM), unit: "mm", tone: "result" },
@@ -69,7 +73,7 @@ const beams = {
   ],
   reading: (r, i) => {
     const ratio = r.max_deflection > 0 ? i.L / r.max_deflection : Infinity;
-    const where = i.support === "cantilever" ? "The free end drops" : "The middle sags";
+    const where = i.support === "cantilever" ? "The free end drops" : offsetLoad(i) ? `It sags most ${fmt(r.x_peak)} m from the left support, by` : "The middle sags";
     const service = !Number.isFinite(ratio) ? "" : ratio >= 360
       ? ` That is span/${fmt(ratio, 3)}, stiffer than the common span/360 limit for floors.`
       : ` That is span/${fmt(ratio, 3)}, more flexible than the span/360 limit often used for floors, so it may feel bouncy even though it is strong enough.`;
@@ -78,28 +82,31 @@ const beams = {
       : `It <b>fails</b>: the bending stress of ${fmt(r.max_stress / MPA)} MPa is above the ${fmt(r.material.Sy / MPA)} MPa yield strength of ${esc(r.material.name)}. Make the section deeper, shorten the span, or pick a stronger material.`;
     return `${verdict} ${where} <b>${fmt(r.max_deflection / MM)} mm</b>.${service} The beam weighs about ${fmt(r.mass)} kg.`;
   },
-  viz: (r, i) => {
-    const W = 720, H = 520, x0 = 96, x1 = 636;
+  viz: (r, i, ctx = {}) => {
+    const cp = Boolean(ctx.compact);
+    const W = cp ? COMPACT_W : 720, H = 520, x0 = cp ? 46 : 96, x1 = cp ? W - (i.support === "cantilever" ? 104 : 30) : 636;
     const sx = linear(0, i.L, x0, x1);
-    const by = 112, amp = 42;
+    const by = 112, amp = cp ? 32 : 42;
     const ymax = Math.max(...r.y.map(Math.abs)) || 1;
     const sy = (v) => by + (v / ymax) * amp;
     const ys = r.y;
     let s = "";
     // schematic
-    s += `<text class="cap" x="${x0}" y="28">ELEVATION · DEFLECTION EXAGGERATED</text>`;
+    s += `<text class="cap" x="${x0}" y="28">${cp ? "ELEVATION · δ EXAGGERATED" : "ELEVATION · DEFLECTION EXAGGERATED"}</text>`;
     s += `<path class="phantom" d="M${x0} ${by}H${x1}"/>`;
     s += `<path class="beam" d="${path(r.x, ys, sx, sy)}"/>`;
     s += `<path class="neutral" d="${path(r.x, ys, sx, sy)}"/>`;
     if (i.support === "cantilever") s += wall(x0, by - 34, by + 34);
     else s += pin(x0, by + 5) + roller(x1, by + 5) + groundH(x0 - 18, x0 + 18, by + 20) + groundH(x1 - 18, x1 + 18, by + 25);
-    const tipX = i.support === "cantilever" ? x1 : (x0 + x1) / 2;
-    const tipIdx = i.support === "cantilever" ? r.x.length - 1 : Math.floor(r.x.length / 2);
+    const near = (xv) => r.x.reduce((best, v, j) => (Math.abs(v - xv) < Math.abs(r.x[best] - xv) ? j : best), 0);
+    const tipX = i.support === "cantilever" ? x1 : sx(r.a ?? i.L / 2);
+    const tipIdx = i.support === "cantilever" ? r.x.length - 1 : near(r.a ?? i.L / 2);
+    const peakIdx = near(r.x_peak ?? (i.support === "cantilever" ? i.L : i.L / 2));
     if (i.load_type === "point") {
       s += arrowDown(tipX, sy(ys[tipIdx]) - 6, 54, "load", 9);
       s += `<text class="lbl load-t" x="${tipX + (i.support === "cantilever" ? -12 : 12)}" y="${sy(ys[tipIdx]) - 46}" text-anchor="${i.support === "cantilever" ? "end" : "start"}">P = ${fmt(i.P)} N</text>`;
     } else {
-      const n = 13;
+      const n = cp ? 9 : 13;
       let top = "";
       for (let k = 0; k < n; k++) {
         const xv = (i.L * (k + 0.5)) / n;
@@ -112,10 +119,11 @@ const beams = {
       s += `<text class="lbl load-t" x="${x1}" y="${by - 52}" text-anchor="end">w = ${fmt(i.P / i.L)} N/m</text>`;
     }
     // delta marker
-    const dx = i.support === "cantilever" ? x1 + 22 : (x0 + x1) / 2 + 26;
-    const dyv = sy(ys[tipIdx]);
+    const pk = sx(r.x[peakIdx]);
+    const dx = i.support === "cantilever" ? x1 + 22 : pk + (pk < tipX - 4 ? -26 : 26);
+    const dyv = sy(ys[peakIdx]);
     s += `<g class="res"><line x1="${dx}" y1="${by}" x2="${dx}" y2="${dyv}"/><path class="fill" d="M${dx} ${by}l-3 7h6Z M${dx} ${dyv}l-3 -7h6Z"/>` +
-      `<text class="lbl" x="${dx + 8}" y="${(by + dyv) / 2 + 4}">δ ${fmt(r.max_deflection / MM)} mm</text></g>`;
+      `<text class="lbl" x="${dx + (dx < tipX ? -8 : 8)}" y="${(by + dyv) / 2 + 4}" text-anchor="${dx < tipX ? "end" : "start"}">δ ${fmt(r.max_deflection / MM)} mm</text></g>`;
     s += dim(x0, x1, by + 64, `L = ${fmt(i.L)} m`);
 
     // shear and moment strips
@@ -130,26 +138,27 @@ const beams = {
       let k = 0;
       vals.forEach((v, j) => { if (Math.abs(v) > Math.abs(vals[k])) k = j; });
       const tx = sx(r.x[k]), ty = yy(vals[k]);
-      const anchor = tx > x1 - 80 ? "end" : tx < x0 + 80 ? "start" : "middle";
+      const anchor = tx > x1 - (cp ? 50 : 80) ? "end" : tx < x0 + (cp ? 50 : 80) ? "start" : "middle";
       g += `<circle class="dot ${cls}" cx="${tx}" cy="${ty}" r="3"/>`;
       g += `<text class="lbl ${cls}-t" x="${tx + (anchor === "start" ? 8 : anchor === "end" ? -8 : 0)}" y="${vals[k] >= 0 ? ty - 9 : ty + 17}" text-anchor="${anchor}">${fmt(vals[k])} ${unit}</text>`;
       g += `<text class="tick" x="${x0 - 10}" y="${yy(0) + 4}" text-anchor="end">0</text>`;
       return g;
     };
-    s += strip(r.V, 268, 70, "SHEAR FORCE  V(x)", "N", "v");
-    s += strip(r.M, 408, 70, "BENDING MOMENT  M(x)", "N·m", "m");
-    for (const t of sx.ticks(5)) s += `<text class="tick" x="${sx(t)}" y="${H - 14}" text-anchor="middle">${fmt(t)} m</text>`;
-    return svg(W, H, s, "Beam elevation with deflected shape, shear force and bending moment diagrams");
+    s += strip(r.V, 268, 70, cp ? "SHEAR V(x)" : "SHEAR FORCE  V(x)", "N", "v");
+    s += strip(r.M, 408, 70, cp ? "MOMENT M(x)" : "BENDING MOMENT  M(x)", "N·m", "m");
+    for (const t of sx.ticks(cp ? 4 : 5)) s += `<text class="tick" x="${sx(t)}" y="${H - 14}" text-anchor="middle">${fmt(t)} m</text>`;
+    return svg(W, H, s, "Beam elevation with deflected shape, shear force and bending moment diagrams", cp);
   },
   code: (i, m) => {
-    const fn = { "cantilever.point": "cantilever_point_load", "cantilever.udl": "cantilever_udl", "simple.point": "simply_supported_center_load", "simple.udl": "simply_supported_udl" }[`${i.support}.${i.load_type}`];
+    const fn = offsetLoad(i) ? "simply_supported_point_load" : { "cantilever.point": "cantilever_point_load", "cantilever.udl": "cantilever_udl", "simple.point": "simply_supported_center_load", "simple.udl": "simply_supported_udl" }[`${i.support}.${i.load_type}`];
     const loadKw = i.load_type === "udl" ? "total_load" : "load";
+    const at = offsetLoad(i) ? `, position=${Number(((i.pos / 100) * i.L).toPrecision(6))}` : "";
     return `from mech_toolkit import beam_calculator
 
 ${sectionCode(i)}
 
 beam = beam_calculator.${fn}(
-    length=${i.L}, ${loadKw}=${i.P},
+    length=${i.L}, ${loadKw}=${i.P}${at},
     moment_of_inertia=I, section_modulus_c=c,
     material="${m(i.material)}",
 )
@@ -183,12 +192,13 @@ const stress = {
       : `The material <b>yields</b>: ${fmt(r.von_mises / MPA)} MPa is above its ${fmt(r.material.Sy / MPA)} MPa yield strength.`;
     return `Rotate the element by <b>${fixed(r.theta_p, 1)}°</b> and the shear disappears, leaving pure pull of ${fmt(r.sigma_1 / MPA)} MPa and ${r.sigma_2 < 0 ? "push" : "pull"} of ${fmt(Math.abs(r.sigma_2) / MPA)} MPa. Von Mises rolls everything into one number, <b>${fmt(r.von_mises / MPA)} MPa</b>, to compare against the yield strength of ${esc(r.material.name)}. ${verdict} The more cautious Tresca check gives ${fmt(r.tresca / MPA)} MPa.`;
   },
-  viz: (r, i) => {
-    const W = 720, H = 440;
+  viz: (r, i, ctx = {}) => {
+    const cp = Boolean(ctx.compact);
+    const W = cp ? COMPACT_W : 720, H = cp ? 660 : 440;
     const s1 = r.sigma_1 / MPA, s2 = r.sigma_2 / MPA, c = r.center / MPA, R = r.tau_max / MPA;
     const lo = Math.min(s2, 0), hi = Math.max(s1, 0);
     const spanS = Math.max(hi - lo, 1), spanT = Math.max(2 * R, 1);
-    const box = { x0: 70, y0: 50, x1: 450, y1: 400 };
+    const box = cp ? { x0: 34, y0: 50, x1: W - 34, y1: 370 } : { x0: 70, y0: 50, x1: 450, y1: 400 };
     const k = Math.min((box.x1 - box.x0) / (spanS * 1.25), (box.y1 - box.y0) / (spanT * 1.25));
     const midS = (lo + hi) / 2, cxp = (box.x0 + box.x1) / 2, cyp = (box.y0 + box.y1) / 2;
     const X = (v) => cxp + (v - midS) * k;
@@ -217,7 +227,7 @@ const stress = {
     g += `<line class="dashed" x1="${X(c)}" y1="${Y(0)}" x2="${X(c)}" y2="${Y(-R)}"/><text class="lbl" x="${X(c) + 6}" y="${Y(-R) - 6}">τmax ${fmt(R)}</text>`;
 
     // principal element
-    const ex = 585, ey = 215, half = 36;
+    const ex = cp ? W / 2 : 585, ey = cp ? 520 : 215, half = 36;
     const th = -r.theta_p;
     const arrow = (len, compress, cls) => {
       const L = Math.min(48, 14 + Math.abs(len) * 0.12);
@@ -225,14 +235,14 @@ const stress = {
         ? `<g class="${cls}"><line x1="${half + L + 6}" y1="0" x2="${half + 10}" y2="0"/><path class="fill" d="M${half + 3} 0l8 -4v8Z"/></g>`
         : `<g class="${cls}"><line x1="${half + 4}" y1="0" x2="${half + L}" y2="0"/><path class="fill" d="M${half + L + 7} 0l-8 -4v8Z"/></g>`;
     };
-    g += `<text class="cap" x="${ex - 110}" y="26">PRINCIPAL ELEMENT</text>`;
+    g += cp ? `<text class="cap" x="${box.x0}" y="${ey - 104}">PRINCIPAL ELEMENT</text>` : `<text class="cap" x="${ex - 110}" y="26">PRINCIPAL ELEMENT</text>`;
     g += `<g transform="translate(${ex} ${ey})"><rect class="ghost" x="${-half}" y="${-half}" width="${half * 2}" height="${half * 2}"/>`;
     g += `<g transform="rotate(${th})"><rect class="element" x="${-half}" y="${-half}" width="${half * 2}" height="${half * 2}"/>`;
     for (const rot of [0, 180]) g += `<g transform="rotate(${rot})">${arrow(s1, s1 < 0, "res")}</g>`;
     for (const rot of [90, 270]) g += `<g transform="rotate(${rot})">${arrow(s2, s2 < 0, "res")}</g>`;
     g += `</g><text class="lbl" x="0" y="${half + 92}" text-anchor="middle">rotated ${fixed(r.theta_p, 1)}°</text></g>`;
     g += `<text class="lbl" x="${ex}" y="${ey + half + 112}" text-anchor="middle" class="muted">→ pull  ← push</text>`;
-    return svg(W, H, g, "Mohr's circle and the principal stress element");
+    return svg(W, H, g, "Mohr's circle and the principal stress element", cp);
   },
   code: (i, m) => `from mech_toolkit import stress_analysis, materials_database
 
@@ -493,8 +503,9 @@ const bearings = {
       ? `That clears your ${fmt(i.target)} h target. `
       : `That falls short of your ${fmt(i.target)} h target, so pick a bearing with a rating of at least <b>${fmt(r.required_C / KN)} kN</b>. `) +
     `Life drops with load to the power ${r.exponent === 3 ? "3" : "10/3"}, so doubling the load cuts life to ${fmt(100 / 2 ** r.exponent, 2)}%.`,
-  viz: (r, i) => {
-    const W = 720, H = 430, box = [86, 70, 680, 370];
+  viz: (r, i, ctx = {}) => {
+    const cp = Boolean(ctx.compact);
+    const W = cp ? COMPACT_W : 720, H = cp ? 450 : 430, box = cp ? [62, 92, W - 16, 380] : [86, 70, 680, 370];
     const Ps = r.curve_P.map((p) => p / KN), hs = r.curve_h;
     const yMin = Math.min(...hs, i.target) * 0.6, yMax = Math.max(...hs, i.target) * 1.6;
     const x = log(Ps[0], Ps[Ps.length - 1], box[0], box[2]);
@@ -502,19 +513,22 @@ const bearings = {
     let g = frame({ x, y, box, xLabel: "load on bearing P (kN)", yLabel: "L10 LIFE (HOURS)", yFmt: (v) => fmt(v), xTicks: logTicksFine(Ps[0], Ps[Ps.length - 1]) });
     g += `<path class="curve res" d="${path(Ps, hs, x, y)}"/>`;
     g += `<line class="target" x1="${box[0]}" x2="${box[2]}" y1="${y(i.target)}" y2="${y(i.target)}"/>`;
-    g += `<text class="lbl load-t" x="${box[2]}" y="${y(i.target) - 8}" text-anchor="end">target ${fmt(i.target)} h</text>`;
+    g += `<text class="lbl load-t" x="${box[2]}" y="${y(i.target) + (cp ? 16 : -8)}" text-anchor="end">target ${fmt(i.target)} h</text>`;
     const px = x(i.P), py = y(r.l10_hours);
     g += `<line class="dashed" x1="${px}" x2="${px}" y1="${py}" y2="${box[3]}"/><line class="dashed" x1="${box[0]}" x2="${px}" y1="${py}" y2="${py}"/>`;
     g += `<circle class="pt res" cx="${px}" cy="${py}" r="5"/>`;
-    g += `<text class="lbl res-t" x="${px + 10}" y="${py - 10}">${fmt(r.l10_hours)} h at ${fmt(i.P)} kN</text>`;
+    const pRight = px > box[2] - (cp ? 150 : 200);
+    g += `<text class="lbl res-t" x="${px + (pRight ? -10 : 10)}" y="${py - 10}" text-anchor="${pRight ? "end" : "start"}">${fmt(r.l10_hours)} h at ${fmt(i.P)} kN</text>`;
     // where the curve crosses the target
     const Pcross = (i.C) / Math.pow((i.target * i.rpm * 60) / 1e6, 1 / r.exponent);
     if (Pcross > Ps[0] && Pcross < Ps[Ps.length - 1]) {
       g += `<circle class="pt load" cx="${x(Pcross)}" cy="${y(i.target)}" r="3.5"/>`;
       g += `<text class="lbl" x="${x(Pcross) + 8}" y="${y(i.target) - 8}" text-anchor="start">max ${fmt(Pcross)} kN for target</text>`;
     }
-    g += `<text class="cap" x="${box[0]}" y="26">${i.type === "ball" ? "BALL BEARING · L10 = (C/P)³" : "ROLLER BEARING · L10 = (C/P)^10/3"} · C = ${fmt(i.C)} kN · ${fmt(i.rpm)} rpm</text>`;
-    return svg(W, H, g, "Bearing life against load, on log scales");
+    const cap1 = i.type === "ball" ? "BALL BEARING · L10 = (C/P)³" : "ROLLER BEARING · L10 = (C/P)^10/3", cap2 = `C = ${fmt(i.C)} kN · ${fmt(i.rpm)} rpm`;
+    g += cp ? `<text class="cap" x="${box[0]}" y="22">${cap1}</text><text class="cap" x="${box[0]}" y="38">${cap2}</text>`
+      : `<text class="cap" x="${box[0]}" y="26">${cap1} · ${cap2}</text>`;
+    return svg(W, H, g, "Bearing life against load, on log scales", cp);
   },
   code: (i) => `from mech_toolkit import bearing_life
 
@@ -568,8 +582,9 @@ const buckling = {
       : ` Under ${fmt(i.P)} kN it <b>buckles</b>. Use a shorter or thicker column, or fix the ends.`;
     return `The column can carry <b>${fmt(r.critical_load / KN)} kN</b> before it collapses. ${kind}${verdict}`;
   },
-  viz: (r, i) => {
-    const W = 720, H = 430, box = [86, 70, 560, 370];
+  viz: (r, i, ctx = {}) => {
+    const cp = Boolean(ctx.compact);
+    const W = cp ? COMPACT_W : 720, H = 430, box = cp ? [52, 70, W - 74, 370] : [86, 70, 560, 370];
     const Sy = r.material.Sy / MPA;
     const sMax = r.curve_s[r.curve_s.length - 1];
     const x = linear(0, sMax, box[0], box[2]);
@@ -578,7 +593,7 @@ const buckling = {
     const eul = r.curve_euler.map(clip), joh = r.curve_johnson.map(clip);
     const eulG = r.curve_s.map((s, k) => (s >= r.transition ? eul[k] : null));
     const eulNG = r.curve_s.map((s, k) => (s <= r.transition * 1.02 ? eul[k] : null));
-    let g = frame({ x, y, box, xLabel: "slenderness KL/r", yLabel: "CRITICAL STRESS (MPa)" });
+    let g = frame({ x, y, box, xLabel: cp ? "KL/r" : "slenderness KL/r", yLabel: "CRITICAL STRESS (MPa)", xTicks: cp ? x.ticks(4) : undefined });
     g += `<line class="yield" x1="${box[0]}" x2="${box[2]}" y1="${y(Sy)}" y2="${y(Sy)}"/><text class="lbl" x="${box[2]}" y="${y(Sy) - 6}" text-anchor="end">yield ${fmt(Sy)}</text>`;
     g += `<path class="curve faint" d="${path(r.curve_s, eulNG, x, y)}"/>`;
     g += `<path class="curve res" d="${path(r.curve_s, eulG, x, y)}"/>`;
@@ -589,14 +604,15 @@ const buckling = {
     const eLabelS = [r.transition * 1.3, sMax * 0.92].sort((p, q) => Math.abs(q - r.slenderness) - Math.abs(p - r.slenderness))[0];
     g += `<text class="lbl res-t" x="${x(eLabelS) + 8}" y="${y(Math.PI ** 2 * r.material.E / eLabelS ** 2 / MPA) - 8}">Euler</text>`;
     const px = x(r.slenderness), py = y(Math.min(r.critical_stress / MPA, Sy * 1.15));
-    g += `<circle class="pt res" cx="${px}" cy="${py}" r="5"/><text class="lbl res-t" x="${px + 9}" y="${py - 9}">fails at ${fmt(r.critical_stress / MPA)} MPa</text>`;
+    const flip = cp && px > box[0] + (box[2] - box[0]) * 0.55;
+    g += `<circle class="pt res" cx="${px}" cy="${py}" r="5"/><text class="lbl res-t" x="${px + (flip ? -9 : 9)}" y="${py - 9}" text-anchor="${flip ? "end" : "start"}">fails at ${fmt(r.critical_stress / MPA)} MPa</text>`;
     if (r.applied_stress) {
       const ay = y(Math.min(r.applied_stress / MPA, Sy * 1.15));
       g += `<line class="load" x1="${px}" x2="${px}" y1="${ay}" y2="${box[3]}"/>`;
-      g += `<circle class="pt load" cx="${px}" cy="${ay}" r="4"/><text class="lbl load-t" x="${px + 9}" y="${ay + 14}">applied ${fmt(r.applied_stress / MPA)} MPa</text>`;
+      g += `<circle class="pt load" cx="${px}" cy="${ay}" r="4"/><text class="lbl load-t" x="${px + (flip ? -9 : 9)}" y="${ay + 14}" text-anchor="${flip ? "end" : "start"}">applied ${fmt(r.applied_stress / MPA)} MPa</text>`;
     }
     // mode shape inset
-    const gx = 640, gy0 = 80, gy1 = 330, a = 26;
+    const gx = cp ? W - 30 : 640, gy0 = 80, gy1 = 330, a = cp ? 18 : 26;
     const shapes = {
       "pinned-pinned": (s) => Math.sin(Math.PI * s),
       "fixed-free": (s) => 1 - Math.cos((Math.PI * s) / 2),
@@ -606,14 +622,14 @@ const buckling = {
     const f = shapes[i.end];
     let d = "";
     for (let k = 0; k <= 40; k++) { const s = k / 40; d += `${k ? "L" : "M"}${(gx + a * f(s)).toFixed(1)} ${(gy1 - (gy1 - gy0) * s).toFixed(1)}`; }
-    g += `<text class="cap" x="${gx}" y="34" text-anchor="middle">MODE SHAPE · K = ${fmt(r.K)}</text>`;
+    g += `<text class="cap" x="${cp ? W - 8 : gx}" y="34" text-anchor="${cp ? "end" : "middle"}">${cp ? `K = ${fmt(r.K)}` : `MODE SHAPE · K = ${fmt(r.K)}`}</text>`;
     g += `<line class="phantom" x1="${gx}" x2="${gx}" y1="${gy0}" y2="${gy1}"/><path class="beam thin" d="${d}"/>`;
     const fixedBase = i.end.startsWith("fixed");
     g += fixedBase ? groundH(gx - 20, gx + 20, gy1) : pin(gx, gy1) + groundH(gx - 16, gx + 16, gy1 + 14);
     if (i.end === "fixed-fixed") g += `<g transform="rotate(180 ${gx} ${gy0})">${groundH(gx - 20, gx + 20, gy0)}</g>`;
     if (i.end === "pinned-pinned" || i.end === "fixed-pinned") g += `<circle class="hinge" cx="${gx}" cy="${gy0}" r="4"/><line class="support-line" x1="${gx - 14}" x2="${gx + 14}" y1="${gy0 - 6}" y2="${gy0 - 6}"/>`;
     g += arrowDown(gx + (i.end === "fixed-free" ? a : 0), gy0 - 10, 34, "load", 8);
-    return svg(W, H, g, "Euler and Johnson buckling curves with this column marked");
+    return svg(W, H, g, "Euler and Johnson buckling curves with this column marked", cp);
   },
   code: (i, m) => `from mech_toolkit import column_buckling, beam_calculator
 import math
@@ -981,8 +997,9 @@ const materials = {
       : "";
     return `<b>${esc(m.name)}</b> (${esc(m.category.toLowerCase())}) ranks ${rankText(r.materials, m, "specific_strength")} for strength per kilogram and ${rankText(r.materials, m, "specific_stiffness")} for stiffness per kilogram.${vsSteel} Click any point on the chart to switch.`;
   },
-  viz: (r, i) => {
-    const W = 720, H = 450, box = [92, 70, 690, 386];
+  viz: (r, i, ctx = {}) => {
+    const cp = Boolean(ctx.compact);
+    const W = cp ? COMPACT_W : 720, H = cp ? 470 : 450, box = cp ? [58, 64, W - 12, 410] : [92, 70, 690, 386];
     const px = PROPS[i.x], py = PROPS[i.y];
     const xs = r.materials.map((m) => m[i.x] / px.k), ys = r.materials.map((m) => m[i.y] / py.k);
     const span = (v) => [Math.min(...v) / 1.6, Math.max(...v) * 1.6];
@@ -996,9 +1013,10 @@ const materials = {
     for (const k of order) {
       const cx = x(xs[k]), cy = y(ys[k]);
       const w = shortName(r.materials[k].name).length * 6.7 + 10;
-      const free = (ly) => placed.every((b) => cx + 9 > b.x + b.w || cx + 9 + w < b.x || ly - 9 > b.y + 3 || ly + 3 < b.y - 9);
+      const lx = cx + 9 + w > W - 4 ? cx - 9 - w : cx + 9; // labels near the right edge go on the left
+      const free = (ly) => placed.every((b) => lx > b.x + b.w || lx + w < b.x || ly - 9 > b.y + 3 || ly + 3 < b.y - 9);
       const ly = [cy + 4, cy + 15, cy - 7, cy + 26, cy - 18].find(free);
-      if (ly !== undefined) { placed.push({ x: cx + 9, y: ly, w }); labelY[k] = ly; }
+      if (ly !== undefined) { placed.push({ x: lx, y: ly, w }); labelY[k] = [lx, ly]; }
     }
     r.materials.forEach((m, k) => {
       const sel = m.id === i.material;
@@ -1006,10 +1024,10 @@ const materials = {
       g += `<g class="mat ${sel ? "sel" : ""}" data-set="material=${esc(m.id)}" tabindex="0" role="button" aria-label="${esc(m.name)}">` +
         `<circle class="hit" cx="${cx}" cy="${cy}" r="14"/>` +
         `<circle class="pt cat${cats.indexOf(m.category) % 6}" cx="${cx}" cy="${cy}" r="${sel ? 6.5 : 4.5}"/>` +
-        (labelY[k] !== undefined ? `<text class="lbl" x="${cx + 9}" y="${labelY[k]}">${esc(shortName(m.name))}</text>` : `<title>${esc(m.name)}</title>`) + `</g>`;
+        (labelY[k] !== undefined ? `<text class="lbl" x="${labelY[k][0] === cx + 9 ? cx + 9 : cx - 9}" y="${labelY[k][1]}" text-anchor="${labelY[k][0] === cx + 9 ? "start" : "end"}">${esc(shortName(m.name))}</text>` : `<title>${esc(m.name)}</title>`) + `</g>`;
     });
-    g += `<text class="cap" x="${box[0]}" y="22">${r.materials.length} MATERIALS · LOG SCALES · CLICK TO SELECT</text>`;
-    return svg(W, H, g, "Scatter chart of material properties");
+    g += `<text class="cap" x="${box[0]}" y="22">${r.materials.length} MATERIALS · LOG SCALES · ${cp ? "TAP" : "CLICK"} TO SELECT</text>`;
+    return svg(W, H, g, "Scatter chart of material properties", cp);
   },
   code: (i, m) => `from mech_toolkit import materials_database
 

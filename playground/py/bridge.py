@@ -109,6 +109,15 @@ def _material_info(mat):
 # ---------------------------------------------------------------------------
 
 
+def _beam_reactions(support, load_type, L, P, a):
+    """Support reactions (N, and N*m for the wall moment)."""
+    if support == "cantilever":
+        return {"R": P, "M_wall": P * L if load_type == "point" else P * L / 2.0}
+    if load_type == "point":
+        return {"R1": P * (L - a) / L, "R2": P * a / L}
+    return {"R1": P / 2.0, "R2": P / 2.0}
+
+
 def beam(args):
     support = args["support"]          # "cantilever" | "simple"
     load_type = args["load_type"]      # "point" | "udl"
@@ -130,9 +139,20 @@ def beam(args):
         ("simple", "udl"): beam_calculator.simply_supported_udl_curve,
     }[(support, load_type)]
 
-    r = fn(L, P, I, c, mat)
+    # A point load off midspan on a simply supported beam uses the general
+    # case; a (m from the left support) is optional and defaults to L/2.
+    a = args.get("a")
+    offset = support == "simple" and load_type == "point" and a is not None and abs(a - L / 2.0) > 1e-12 * L
     n = 121
-    xs, ys = curve(L, P, E, I, num_points=n)
+    if offset:
+        r = beam_calculator.simply_supported_point_load(L, P, a, I, c, mat)
+        xs, ys = beam_calculator.simply_supported_point_load_curve(L, P, a, E, I, num_points=n)
+        x_peak = beam_calculator.simply_supported_point_load_max_deflection_x(L, a)
+    else:
+        a = L / 2.0 if load_type == "point" and support == "simple" else (L if load_type == "point" else None)
+        r = fn(L, P, I, c, mat)
+        xs, ys = curve(L, P, E, I, num_points=n)
+        x_peak = L if support == "cantilever" else L / 2.0
 
     # Shear and bending moment along the span (sagging moment positive).
     w = P / L
@@ -143,8 +163,9 @@ def beam(args):
         elif support == "cantilever":
             v, m = w * (L - x), -w * (L - x) ** 2 / 2.0
         elif load_type == "point":
-            v = P / 2.0 if x < L / 2.0 else -P / 2.0
-            m = P * x / 2.0 if x <= L / 2.0 else P * (L - x) / 2.0
+            R1, R2 = P * (L - a) / L, P * a / L
+            v = R1 if x < a else -R2
+            m = R1 * x if x <= a else R2 * (L - x)
         else:
             v, m = w * (L / 2.0 - x), w * x * (L - x) / 2.0
         V.append(v)
@@ -160,6 +181,8 @@ def beam(args):
         "mass": A * L * mat.density,
         "material": _material_info(mat),
         "x": xs, "y": ys, "V": V, "M": M,
+        "a": a, "x_peak": x_peak,
+        "reactions": _beam_reactions(support, load_type, L, P, a),
         "report": r.report(),
     }
 

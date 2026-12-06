@@ -4,6 +4,8 @@ from standard cantilever and simply-supported beam formulas.
 """
 
 import math
+
+import pytest
 import sys
 import os
 
@@ -134,3 +136,58 @@ def test_package_imports_without_loading_matplotlib():
             "assert 'matplotlib' in sys.modules")
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     subprocess.run([sys.executable, "-c", code], check=True, cwd=root)
+
+
+# --- point load anywhere on a simply supported span -------------------------
+
+def test_offset_point_load_at_midspan_reduces_to_centre_case():
+    I, c = beam_calculator.rectangular_section(0.03, 0.05)
+    mid = beam_calculator.simply_supported_center_load(2.0, 800.0, I, c)
+    off = beam_calculator.simply_supported_point_load(2.0, 800.0, 1.0, I, c)
+    assert math.isclose(off.max_moment, mid.max_moment, rel_tol=1e-12)
+    assert math.isclose(off.max_deflection, mid.max_deflection, rel_tol=1e-12)
+    assert math.isclose(off.max_stress, mid.max_stress, rel_tol=1e-12)
+    xs, ys = beam_calculator.simply_supported_point_load_curve(2.0, 800.0, 1.0, mid.elastic_modulus, I, 41)
+    xc, yc = beam_calculator.simply_supported_center_load_curve(2.0, 800.0, mid.elastic_modulus, I, 41)
+    assert all(math.isclose(p, q, rel_tol=1e-9, abs_tol=1e-15) for p, q in zip(ys, yc))
+
+
+def test_offset_point_load_hand_calc():
+    # Hand calc: L = 3 m, P = 12 kN at a = 1 m (b = 2 m), 60 x 120 mm A36 bar.
+    # M = P a b / L = 8 kN*m.  s = min(a, b) = 1 m.
+    # d_max = P s (L^2 - s^2)^1.5 / (9 sqrt3 L E I) = 12e3 * 8^1.5 / (9 sqrt3 * 3 * E * I)
+    # at sqrt((9 - 1) / 3) = 1.633 m from the far (right) support -> x = 1.367 m.
+    I, c = beam_calculator.rectangular_section(0.06, 0.12)
+    r = beam_calculator.simply_supported_point_load(3.0, 12e3, 1.0, I, c)
+    E = r.elastic_modulus
+    assert math.isclose(r.max_moment, 8000.0, rel_tol=1e-12)
+    assert math.isclose(r.max_stress, 8000.0 * 0.06 / I, rel_tol=1e-12)
+    d = 12e3 * 8 ** 1.5 / (9 * math.sqrt(3) * 3 * E * I)
+    assert math.isclose(r.max_deflection, d, rel_tol=1e-12)
+    x_peak = beam_calculator.simply_supported_point_load_max_deflection_x(3.0, 1.0)
+    assert math.isclose(x_peak, 3.0 - math.sqrt(8 / 3), rel_tol=1e-12)
+    # the closed-form peak agrees with the densely sampled curve
+    xs, ys = beam_calculator.simply_supported_point_load_curve(3.0, 12e3, 1.0, E, I, 3001)
+    k = max(range(len(ys)), key=ys.__getitem__)
+    assert math.isclose(max(ys), d, rel_tol=1e-6)
+    assert abs(xs[k] - x_peak) < 2e-3
+    # deflection under the load: P a^2 b^2 / (3 E I L)
+    j = round(1.0 / 3.0 * 3000)
+    assert math.isclose(ys[j], 12e3 * 1 * 4 / (3 * E * I * 3.0), rel_tol=1e-9)
+
+
+def test_offset_point_load_is_mirror_symmetric():
+    I, c = beam_calculator.rectangular_section(0.03, 0.05)
+    left = beam_calculator.simply_supported_point_load(2.5, 500.0, 0.6, I, c)
+    right = beam_calculator.simply_supported_point_load(2.5, 500.0, 1.9, I, c)
+    assert math.isclose(left.max_deflection, right.max_deflection, rel_tol=1e-12)
+    assert math.isclose(beam_calculator.simply_supported_point_load_max_deflection_x(2.5, 0.6),
+                        2.5 - beam_calculator.simply_supported_point_load_max_deflection_x(2.5, 1.9),
+                        rel_tol=1e-12)
+
+
+@pytest.mark.parametrize("a", [0.0, -0.1, 2.0, 3.5])
+def test_offset_point_load_rejects_positions_off_the_span(a):
+    I, c = beam_calculator.rectangular_section(0.03, 0.05)
+    with pytest.raises(ValueError, match="between the supports"):
+        beam_calculator.simply_supported_point_load(2.0, 100.0, a, I, c)

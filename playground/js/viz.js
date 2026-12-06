@@ -125,8 +125,16 @@ export function frame(o) {
   return s + `</g>`;
 }
 
-export const svg = (w, h, body, label = "") =>
-  `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}" preserveAspectRatio="xMidYMid meet">${body}</svg>`;
+/**
+ * Wrap a drawing. Pass compact = true for a layout drawn narrow for phones
+ * (about 400 units wide), so its text keeps its normal size instead of
+ * being scaled up by the phone stylesheet.
+ */
+export const svg = (w, h, body, label = "", compact = false) =>
+  `<svg${compact ? ' class="compact"' : ""} viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}" preserveAspectRatio="xMidYMid meet">${body}</svg>`;
+
+/** Width of a compact (phone) drawing, in SVG units. */
+export const COMPACT_W = 400;
 
 export function arrowDown(x, yTip, len, cls = "load", head = 7) {
   return `<g class="${cls}"><line x1="${x}" y1="${yTip - len}" x2="${x}" y2="${yTip - head}"/>` +

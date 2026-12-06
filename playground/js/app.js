@@ -6,6 +6,8 @@ import { History } from "./history.js";
 import { esc, fmt } from "./viz.js";
 import { CLI } from "./cli.js";
 import { initPalette, open as openPalette } from "./palette.js";
+import { renderHome } from "./home.js";
+import { sheetHTML } from "./sheet.js";
 
 const MOD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="];
 
@@ -13,6 +15,8 @@ const $ = (s, el = document) => el.querySelector(s);
 const REPO = "https://github.com/Haneet10/Mech-Lab";
 const byId = Object.fromEntries(MODULES.map((m) => [m.id, m]));
 const motionOK = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+// Phones get diagrams drawn for their width where a module has a compact layout.
+const phoneQuery = matchMedia("(max-width: 600px)");
 
 // Modules keep their catalogue numbers (and number-row keys); the rail and
 // the palette group them by discipline.
@@ -29,13 +33,17 @@ try { codeView = localStorage.getItem("mechlab-code") === "terminal" ? "terminal
 // ------------------------------------------------------------------ state
 
 const state = {
-  route: "beams",
+  route: "home",
   inputs: Object.fromEntries(MODULES.map((m) => [m.id, defaults(m)])),
 };
 const snapshot = () => JSON.stringify(state);
 const history = new History();
 let catalog = null;
 let lastResult = null;
+let homeView = null; // the running landing hero, if any
+
+const isModule = (route) => Boolean(byId[route]);
+const routeName = (route) => (route === "about" ? "About" : route === "home" ? "Home" : byId[route].title);
 
 // ------------------------------------------------------------------ python engine
 
@@ -101,7 +109,16 @@ function render({ animate = true } = {}) {
   setActiveRail();
   const main = $("#main");
   if (animate && motionOK) { main.classList.remove("enter"); void main.offsetWidth; main.classList.add("enter"); }
+  homeView?.stop();
+  homeView = null;
+  lastResult = null;
+  document.body.dataset.route = isModule(state.route) ? "module" : state.route;
   if (state.route === "about") { renderAbout(); document.title = "About · Mech Lab"; return; }
+  if (state.route === "home") {
+    document.title = "Mech Lab · Hand calculations you can drag";
+    homeView = renderHome(main, { engine, get info() { return engineInfo; }, groups: GROUPS, byId, keyOf, motionOK, ready: () => engineInfo !== null });
+    return;
+  }
   const mod = byId[state.route];
   document.title = `${mod.title} · Mech Lab Playground`;
   const n = NOTES[mod.id] || {};
@@ -114,6 +131,7 @@ function render({ animate = true } = {}) {
       <div class="mod-actions">
         <button class="btn ghost" id="reset" type="button">Reset</button>
         <button class="btn ghost" id="share" type="button">Copy link</button>
+        <button class="btn ghost" id="print" type="button" title="Print a calculation sheet (Ctrl+P)">Print sheet</button>
       </div>
     </header>
 
@@ -145,6 +163,7 @@ function render({ animate = true } = {}) {
   buildForm(mod);
   $("#reset").onclick = () => change(() => { state.inputs[mod.id] = defaults(mod); }, `Reset ${mod.title}`, null, true);
   $("#share").onclick = () => copy(location.href, "Link copied");
+  $("#print").onclick = printSheet;
   $("#copy-code").onclick = () => copy(codeText(), codeView === "terminal" ? "Command copied" : "Python copied");
   wireCodeTabs();
   skeletonResults(mod);
@@ -322,7 +341,7 @@ function change(mutate, label, key = null, rebuild = false, opts = {}) {
 function afterChange(rebuild, opts = {}) {
   updateUndoButtons();
   writeHash();
-  if (state.route === "about") return;
+  if (!isModule(state.route)) return;
   const mod = byId[state.route];
   if (rebuild) buildForm(mod); else syncForm(mod, opts);
   compute();
@@ -374,7 +393,7 @@ let computeSeq = 0;
 let engineInfo = null;
 
 async function compute() {
-  if (state.route === "about") return;
+  if (!isModule(state.route)) return;
   const mod = byId[state.route];
   const inputs = structuredClone(state.inputs[mod.id]);
   const my = ++computeSeq;
@@ -397,7 +416,7 @@ function showResult(mod, i, r, ms) {
     (c.status ? `<span class="status"><i></i>${esc(c.status)}</span>` : c.sub ? `<span class="sub">${esc(c.sub)}</span>` : "") +
     `</div>`).join("");
   $("#reading").innerHTML = mod.reading(r, i);
-  $("#viz").innerHTML = mod.viz(r, i, { motion: motionOK });
+  $("#viz").innerHTML = mod.viz(r, i, { motion: motionOK, compact: phoneQuery.matches });
   paintCode(mod, i);
   setStatus("ready", `Python ${engineInfo?.python ?? ""} · ${ms < 1 ? "<1" : fmt(ms, 2)} ms`);
 }
@@ -448,7 +467,7 @@ function paintCode(mod, i) {
 function setCodeView(view, focus = false) {
   codeView = view;
   try { localStorage.setItem("mechlab-code", view); } catch { /* ignore */ }
-  if (state.route !== "about") paintCode(byId[state.route], state.inputs[state.route]);
+  if (isModule(state.route)) paintCode(byId[state.route], state.inputs[state.route]);
   if (focus) $(`#tab-${view}`)?.focus();
 }
 
@@ -513,7 +532,7 @@ function restore(snap) {
   state.inputs = s.inputs;
   updateUndoButtons();
   writeHash();
-  if (routeChanged) render(); else if (state.route !== "about") { buildForm(byId[state.route]); compute(); }
+  if (routeChanged) render(); else if (isModule(state.route)) { buildForm(byId[state.route]); compute(); }
 }
 
 function updateUndoButtons() {
@@ -527,7 +546,7 @@ function updateUndoButtons() {
 
 function go(route, { record = true } = {}) {
   if (route === state.route) return;
-  if (record) history.record(snapshot(), `Opened ${route === "about" ? "About" : byId[route].title}`);
+  if (record) history.record(snapshot(), `Opened ${routeName(route)}`);
   state.route = route;
   updateUndoButtons();
   writeHash();
@@ -548,6 +567,10 @@ function encode(mod, i) {
 }
 
 function writeHash() {
+  if (state.route === "home") {
+    if (location.hash) window.history.replaceState(null, "", location.pathname + location.search);
+    return;
+  }
   const q = state.route === "about" ? "" : encode(byId[state.route], state.inputs[state.route]);
   const h = `#${state.route}${q ? "?" + q : ""}`;
   if (location.hash !== h) window.history.replaceState(null, "", h);
@@ -556,6 +579,7 @@ function writeHash() {
 function readHash() {
   const [route, q] = location.hash.slice(1).split("?");
   if (route === "about") return { route };
+  if (route === "" || route === "home") return { route: "home" };
   const mod = byId[route];
   if (!mod) return null;
   const i = defaults(mod);
@@ -577,12 +601,12 @@ window.addEventListener("hashchange", () => {
   if (!h) return;
   const same = h.route === state.route && (!h.inputs || JSON.stringify(h.inputs) === JSON.stringify(state.inputs[h.route]));
   if (same) return;
-  history.record(snapshot(), h.route === "about" ? "Opened About" : `Opened ${byId[h.route].title}`);
+  history.record(snapshot(), `Opened ${routeName(h.route)}`);
   if (h.inputs) state.inputs[h.route] = h.inputs;
   const routeChanged = h.route !== state.route;
   state.route = h.route;
   updateUndoButtons();
-  if (routeChanged) render(); else { buildForm(byId[state.route]); compute(); }
+  if (routeChanged) render(); else if (isModule(state.route)) { buildForm(byId[state.route]); compute(); }
 });
 
 // ------------------------------------------------------------------ small UI bits
@@ -635,7 +659,7 @@ document.addEventListener("click", (e) => {
   const a = e.target.closest("a[data-route]");
   if (a && !e.metaKey && !e.ctrlKey) { e.preventDefault(); go(a.dataset.route); return; }
   const set = e.target.closest("[data-set]");
-  if (set && state.route !== "about") {
+  if (set && isModule(state.route)) {
     const [key, value] = set.dataset.set.split("=");
     const mod = byId[state.route];
     const f = mod.fields.find((q) => q.key === key);
@@ -653,13 +677,15 @@ function paletteItems() {
     group: m.group, tag: m.num, title: m.title, hint: m.tagline, key: keyOf(m),
     keywords: `${m.py} ${m.id}`, run: () => go(m.id),
   }));
-  const inMod = state.route !== "about";
+  const inMod = isModule(state.route);
   const here = inMod ? byId[state.route] : null;
   const actions = [
+    { title: "Home", hint: "the live beam and the module register", tag: "⌂", keywords: "start landing index", run: () => go("home") },
     { title: "About Mech Lab", hint: "what this is and how it is tested", tag: "00", run: () => go("about") },
     { title: "Switch light / dark theme", hint: "", tag: "◐", keywords: "theme dark light mode", run: () => $("#theme").click() },
     inMod && { title: `Reset ${here.title}`, hint: "back to the example inputs", tag: "↺", keywords: "defaults clear", run: () => $("#reset").click() },
     inMod && { title: "Copy link to this calculation", hint: "the inputs are in the URL", tag: "⧉", keywords: "share url", run: () => copy(location.href, "Link copied") },
+    inMod && { title: "Print calculation sheet", hint: "inputs, diagram, results, method and code on one page", tag: "⎙", key: "Ctrl P", keywords: "print pdf sheet report save", run: printSheet },
     inMod && { title: "Copy as Python", hint: "the mech_toolkit calls behind this result", tag: "py", keywords: "code script", run: () => copy(here.code(state.inputs[here.id], materialName), "Python copied") },
     inMod && CLI[here.id]?.(state.inputs[here.id], materialInfo) && { title: "Copy as terminal command", hint: "the same result from the mech CLI", tag: "$", keywords: "cli shell bash command line", run: () => copy(CLI[here.id](state.inputs[here.id], materialInfo), "Command copied") },
     history.canUndo && { title: "Undo", hint: history.past[history.past.length - 1].label, tag: "⤺", key: "Ctrl Z", run: undo },
@@ -668,6 +694,47 @@ function paletteItems() {
   ].filter(Boolean).map((a) => ({ group: "Actions", ...a }));
   return [...mods, ...actions];
 }
+
+// ------------------------------------------------------------------ calculation sheet
+
+function inputRows(mod, i) {
+  return mod.fields.filter((f) => !f.when || f.when(i)).map((f) => {
+    const v = i[f.key];
+    if (f.type === "number") return [labelOf(f, i), `${fmt(v, 6)}${f.unit ? " " + f.unit : ""}`];
+    if (f.type === "stages") return [labelOf(f, i), v.map(([a, b]) => `${a}T → ${b}T`).join(", ")];
+    const o = (optionsOf(f, i) ?? []).find((p) => p[0] === v);
+    return [labelOf(f, i), o ? o[1] : String(v)];
+  });
+}
+
+/** Fill #sheet for the current module; false when there is nothing to print as a sheet. */
+function buildSheet() {
+  const el = $("#sheet");
+  if (!isModule(state.route) || !lastResult) { el.innerHTML = ""; document.body.classList.remove("print-sheet"); return false; }
+  const mod = byId[state.route], i = state.inputs[mod.id], n = NOTES[mod.id] || {};
+  const cmd = CLI[mod.id]?.(i, materialInfo);
+  el.innerHTML = sheetHTML({
+    num: mod.num, total: String(MODULES.length).padStart(2, "0"), title: mod.title, tagline: mod.tagline, py: mod.py,
+    inputs: inputRows(mod, i), results: mod.results(lastResult, i), reading: mod.reading(lastResult, i),
+    diagram: mod.viz(lastResult, i, { motion: false, compact: false }),
+    approach: n.approach ?? [], source: n.source ?? "", python: mod.code(i, materialName), terminal: cmd ? `$ ${cmd}` : "",
+    url: location.href, toolkit: engineInfo?.toolkit ? `v${engineInfo.toolkit}` : "", commit: engineInfo?.commit ?? "",
+  });
+  document.body.classList.add("print-sheet");
+  return true;
+}
+
+function printSheet() {
+  if (!buildSheet()) return toast("Wait for the result, then print");
+  window.print();
+}
+window.addEventListener("beforeprint", buildSheet);
+window.addEventListener("afterprint", () => document.body.classList.remove("print-sheet"));
+
+// redraw the diagram when the layout crosses the phone breakpoint
+phoneQuery.addEventListener("change", () => {
+  if (isModule(state.route) && lastResult) $("#viz").innerHTML = byId[state.route].viz(lastResult, state.inputs[state.route], { motion: motionOK, compact: phoneQuery.matches });
+});
 
 // ------------------------------------------------------------------ boot
 
@@ -690,7 +757,15 @@ function boot() {
     const c = await engine.call("catalog", {});
     if (c.ok) catalog = c.result;
     setStatus("ready", `Python ${info.python} · ready`);
-    if (state.route === "about") renderAbout(); else { syncForm(byId[state.route]); compute(); }
+    if (state.route === "about") renderAbout();
+    else if (state.route === "home") {
+      homeView?.pythonReady();
+      const t = $("#proof-tests"), py = $("#proof-py");
+      if (t) t.textContent = info.tests ?? "—";
+      if (py) py.textContent = info.python;
+      const v = $("#hero-ver");
+      if (v) v.textContent = info.toolkit ?? "";
+    } else { syncForm(byId[state.route]); compute(); }
   });
 }
 

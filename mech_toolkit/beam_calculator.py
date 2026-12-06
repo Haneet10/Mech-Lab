@@ -3,7 +3,8 @@ beam_calculator.py
 
 Deflection, bending stress, and factor of safety for common beam
 loading cases: cantilever and simply supported beams, under a point
-load or a uniformly distributed load (UDL).
+load (at the tip, at midspan, or anywhere on a simply supported span)
+or a uniformly distributed load (UDL).
 
 Formulas are standard Euler-Bernoulli beam theory (small deflection,
 linear elastic material, constant cross section). Source: any
@@ -204,6 +205,64 @@ def simply_supported_center_load(length: float, load: float, moment_of_inertia: 
     )
 
 
+def _check_position(length: float, position: float) -> None:
+    if not 0.0 < position < length:
+        raise ValueError(
+            f"load position must lie between the supports (0 < a < {length:g} m), got {position:g} m"
+        )
+
+
+def simply_supported_point_load_max_deflection_x(length: float, position: float) -> float:
+    """
+    Where the deflection of a simply supported beam with one point load
+    peaks, measured from the left support.
+
+    With the load at a from the left and b = L - a, the peak lies in the
+    longer segment, at sqrt((L^2 - s^2) / 3) from the far support, where
+    s = min(a, b). It sits at midspan only when the load does.
+    """
+    _check_position(length, position)
+    a, b = position, length - position
+    if a >= b:
+        return math.sqrt((length ** 2 - b ** 2) / 3.0)
+    return length - math.sqrt((length ** 2 - a ** 2) / 3.0)
+
+
+def simply_supported_point_load(length: float, load: float, position: float,
+                                moment_of_inertia: float, section_modulus_c: float,
+                                material="Structural Steel A36") -> BeamResult:
+    """
+    Simply supported beam, point load P anywhere on the span, at a from
+    the left support (b = L - a).
+
+    Reactions:       R1 = P * b / L,  R2 = P * a / L
+    Max moment:      M = P * a * b / L                       (under the load)
+    Max deflection:  d = P * s * (L^2 - s^2)^1.5 / (9 * sqrt(3) * L * E * I),
+                     s = min(a, b), at sqrt((L^2 - s^2) / 3) from the far support
+
+    Source: Hibbeler, Mechanics of Materials, Appendix C; Shigley,
+    Table A-9-6. With a = L/2 this reduces to the midspan case.
+    """
+    _check_position(length, position)
+    mat = _resolve_material(material)
+    E = mat.elastic_modulus
+    a, b = position, length - position
+    s = min(a, b)
+
+    max_moment = load * a * b / length
+    max_deflection = (load * s * (length ** 2 - s ** 2) ** 1.5
+                      / (9 * math.sqrt(3) * length * E * moment_of_inertia))
+    max_stress = max_moment * section_modulus_c / moment_of_inertia
+
+    return BeamResult(
+        beam_type=f"Simply Supported Beam Analysis (Point Load at {position:.3g} m)",
+        length=length, load=load, material_name=mat.name,
+        elastic_modulus=E, moment_of_inertia=moment_of_inertia,
+        max_moment=max_moment, max_stress=max_stress,
+        max_deflection=max_deflection, yield_strength=mat.yield_strength,
+    )
+
+
 def simply_supported_udl(length: float, total_load: float, moment_of_inertia: float,
                           section_modulus_c: float, material="Structural Steel A36") -> BeamResult:
     """
@@ -265,6 +324,30 @@ def simply_supported_center_load_curve(length: float, load: float, elastic_modul
             xp = L - x
             y = (P * xp * (3 * L ** 2 - 4 * xp ** 2)) / (48 * E * I)
         ys.append(y)
+    return xs, ys
+
+
+def simply_supported_point_load_curve(length: float, load: float, position: float,
+                                      elastic_modulus: float, moment_of_inertia: float,
+                                      num_points: int = 100):
+    """
+    Returns (x, y) arrays of the deflection shape for a simply supported
+    beam with a point load at a from the left support (b = L - a):
+
+        y = P b x (L^2 - b^2 - x^2) / (6 E I L)          for x <= a
+        y = P a x' (L^2 - a^2 - x'^2) / (6 E I L)        for x >= a, x' = L - x
+    """
+    _check_position(length, position)
+    E, I, P, L = elastic_modulus, moment_of_inertia, load, length
+    a, b = position, length - position
+    xs = [L * i / (num_points - 1) for i in range(num_points)]
+    ys = []
+    for x in xs:
+        if x <= a:
+            ys.append(P * b * x * (L ** 2 - b ** 2 - x ** 2) / (6 * E * I * L))
+        else:
+            xp = L - x
+            ys.append(P * a * xp * (L ** 2 - a ** 2 - xp ** 2) / (6 * E * I * L))
     return xs, ys
 
 

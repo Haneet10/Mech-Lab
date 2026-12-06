@@ -336,16 +336,30 @@ BEAM_CASES = {
     "cantilever-udl": ("Cantilever, uniform load", beam_calculator.cantilever_udl),
     "simple-center": ("Simply supported, centre point load", beam_calculator.simply_supported_center_load),
     "simple-udl": ("Simply supported, uniform load", beam_calculator.simply_supported_udl),
+    "simple-point": ("Simply supported, point load at --at", None),
 }
 
 
 def cmd_beam(args, parser) -> Report:
     desc, _, I, c = section_from(args, parser)
     title, fn = BEAM_CASES[args.case]
-    r = fn(args.span, args.load, I, c, material=args.material)
+    at = []
+    if args.case == "simple-point":
+        if args.at is None:
+            parser.error("--case simple-point needs --at, the load's distance from the left support, e.g. --at 0.8m")
+        if not 0 < args.at < args.span:
+            parser.error(f"--at must lie between the supports, 0 < at < {num(args.span)} m")
+        r = beam_calculator.simply_supported_point_load(args.span, args.load, args.at, I, c, material=args.material)
+        title = f"Simply supported, point load {args.at:g} m from the left support"
+        at = [Row("at", "Load position a", args.at, "length_m")]
+    else:
+        if args.at is not None:
+            parser.error("--at only applies to --case simple-point")
+        r = fn(args.span, args.load, I, c, material=args.material)
     rep = Report("beam", title, inputs=[
         Row("span", "Span", args.span, "length_m"),
         Row("load", "Load (total)", args.load, "force"),
+        *at,
         Row("section", "Section", desc),
         Row("material", "Material", args.material.name),
     ])
@@ -764,7 +778,8 @@ COMMANDS = [
     # name, help, function, examples
     ("beam", "deflection, stress and safety factor of a beam", cmd_beam,
      "mech beam --span 2m --load 400N --diameter 50mm\n"
-     "  mech beam --case simple-udl --span 3m --load 12kN --width 50mm --height 100mm --material 6061"),
+     "  mech beam --case simple-udl --span 3m --load 12kN --width 50mm --height 100mm --material 6061\n"
+     "  mech beam --case simple-point --span 3m --at 1m --load 12kN --width 60mm --height 120mm"),
     ("stress", "principal stresses, Mohr's circle and yield safety", cmd_stress,
      "mech stress --sx 80MPa --sy -40MPa --txy 30MPa --material a36"),
     ("gears", "multi-stage gear train speed, torque and power", cmd_gears,
@@ -822,6 +837,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="support and load case (default: cantilever-point)")
     b.add_argument("--span", type=L, required=True, help="beam length, e.g. 1.5m")
     b.add_argument("--load", type=F, required=True, help="point load, or total of a uniform load")
+    b.add_argument("--at", type=L, help="simple-point only: load position from the left support")
     b.add_argument("--material", type=material_arg, default=resolve_material(steel), metavar="NAME",
                    help="material name or fragment (default: A36)")
     add_section_args(b)

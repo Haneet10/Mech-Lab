@@ -318,3 +318,22 @@ def test_joint_preload_percentage(capsys):
 def test_convert_power(capsys):
     _, d = run_json(capsys, "convert", "2hp", "kW")
     assert value(d, "value") == pytest.approx(2 * 0.7456998715822702)
+
+
+def test_beam_point_load_anywhere_on_the_span(capsys):
+    # 12 kN at 1 m on a 3 m simply supported 60 x 120 mm bar: M = P a b / L = 8 kN*m.
+    code, d = run_json(capsys, "beam", "--case", "simple-point", "--span", "3m", "--at", "1m",
+                       "--load", "12kN", "--width", "60mm", "--height", "120mm")
+    assert code == 0
+    assert value(d, "max_moment") == pytest.approx(8000.0)
+    assert d["inputs"]["at"]["value"] == pytest.approx(1.0)
+
+
+def test_beam_point_load_position_errors(capsys):
+    base = ("beam", "--span", "3m", "--load", "1kN", "--diameter", "40mm")
+    code, _, err = run(capsys, *base, "--case", "simple-point")
+    assert code == 2 and "needs --at" in err
+    code, _, err = run(capsys, *base, "--case", "simple-point", "--at", "4m")
+    assert code == 2 and "between the supports" in err
+    code, _, err = run(capsys, *base, "--at", "1m")
+    assert code == 2 and "only applies" in err

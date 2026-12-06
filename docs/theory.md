@@ -16,6 +16,12 @@ This is the theory behind every calculation in the toolkit, so you (or anyone re
 - Max moment (at midspan): `M = P * L / 4`
 - Max deflection (at midspan): `delta = P * L^3 / (48 * E * I)`
 
+**Simply supported beam, point load P anywhere on the span** (a from the left support, b = L - a; Hibbeler App. C, Shigley Table A-9-6)
+- Reactions: `R1 = P * b / L`, `R2 = P * a / L`
+- Max moment (under the load): `M = P * a * b / L`
+- Deflection: `y = P * b * x * (L^2 - b^2 - x^2) / (6 * E * I * L)` for `x <= a`, mirrored for `x >= a`
+- Max deflection, with `s = min(a, b)`: `delta = P * s * (L^2 - s^2)^1.5 / (9 * sqrt(3) * L * E * I)`, at `sqrt((L^2 - s^2) / 3)` from the support farther from the load. The beam sags most between the load and midspan, not under the load; with `a = L/2` everything reduces to the midspan case above.
+
 **Simply supported beam, uniformly distributed load w**
 - Max moment (at midspan): `M = w * L^2 / 8`
 - Max deflection (at midspan): `delta = 5 * w * L^4 / (384 * E * I)`
