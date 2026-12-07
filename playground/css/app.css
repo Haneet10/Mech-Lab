@@ -404,6 +404,10 @@ svg .cat3 { fill: var(--muted); } svg .cat4 { fill: #b5893b; } svg .cat5 { fill:
 .note li { counter-increment: n; position: relative; padding-left: 28px; margin-bottom: 12px; font-size: 14px; line-height: 1.6; color: var(--ink-2); }
 .note li::before { content: counter(n, decimal-leading-zero); position: absolute; left: 0; top: 2px; font: 500 10.5px/1.6 var(--mono); color: var(--accent); }
 .note .source { margin-top: 16px; font: 400 11.5px/1.5 var(--mono); color: var(--faint); }
+.doc-links { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; font: 500 12px/1.4 var(--mono); }
+.doc-links a { color: var(--ink-2); text-decoration: none; border-bottom: 1px solid var(--line-2); padding-bottom: 1px; transition: color 0.15s, border-color 0.15s; }
+.doc-links a:hover, .doc-links a:focus-visible { color: var(--accent); border-color: var(--accent); }
+.doc-links a span { color: var(--faint); }
 
 .code { margin-top: 48px; border: 1px solid var(--line); background: var(--panel); }
 .code header { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px 8px 18px; border-bottom: 1px solid var(--line); font: 500 10.5px/1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }

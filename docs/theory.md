@@ -1,6 +1,6 @@
 # Formula Reference
 
-This is the theory behind every calculation in the toolkit, so you (or anyone reviewing the code) can check it against a textbook. Notation follows standard Mechanics of Materials texts (Hibbeler, Beer & Johnston).
+This is the theory behind every calculation in the toolkit, so you (or anyone reviewing the code) can check it against a textbook. Notation follows standard Mechanics of Materials texts (Hibbeler, Beer & Johnston). How closely the code reproduces hand calculations and textbook worked examples is tabulated in [validation.md](validation.md).
 
 ## Beam Calculator
 

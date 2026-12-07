@@ -283,17 +283,25 @@ const gears = {
     `The motor's ${fmt(i.rpm)} rpm comes out at <b>${fmt(r.output_rpm)} rpm</b>, ${fixed(r.overall_ratio, 1)}× slower, and in exchange the torque grows from ${fmt(i.torque)} to <b>${fmt(r.output_torque)} N·m</b>. ` +
     `It would be a clean ${fixed(r.overall_ratio, 1)}× if gears were perfect, but each mesh loses ${fixed(100 - i.eff, 1)}%, so ${i.stages.length} stage${i.stages.length > 1 ? "s" : ""} turn ${fmt(r.power_in - r.power_out)} W into heat. ` +
     `With a ${fmt(i.module)} mm module, the first pair sits ${fmt(r.stages[0].center_distance)} mm apart.`,
-  viz: (r, i, ctx) => {
-    const W = 720, H = 380;
+  viz: (r, i, ctx = {}) => {
+    const cp = Boolean(ctx.compact);
     const st = i.stages;
+    // Phones: stage ratios stacked above the gears, shaft speeds in a table
+    // below, so nothing has to share a 400-unit width with its neighbours.
+    const topPad = cp ? 44 + st.length * 18 : 0;
+    const gearH = cp ? 210 : 250;
+    const tableTop = topPad + gearH + 34;
+    const W = cp ? COMPACT_W : 720, H = cp ? tableTop + 30 + (st.length + 1) * 22 : 380;
     // layout in "module units": shaft k at x_k
     const xs = [0];
     st.forEach(([a, b]) => xs.push(xs[xs.length - 1] + (a + b) / 2));
     const radii = xs.map((_, k) => Math.max(k > 0 ? st[k - 1][1] / 2 : 0, k < st.length ? st[k][0] / 2 : 0) + 1);
     const left = -radii[0], right = xs[xs.length - 1] + radii[radii.length - 1];
     const maxR = Math.max(...radii);
-    const m = Math.min((W - 80) / (right - left), (H - 130) / (2 * maxR));
-    const ox = (W - (right - left) * m) / 2 - left * m, oy = 170;
+    const m = cp
+      ? Math.min((W - 24) / (right - left), (gearH - 40) / (2 * maxR))
+      : Math.min((W - 80) / (right - left), (H - 130) / (2 * maxR));
+    const ox = (W - (right - left) * m) / 2 - left * m, oy = cp ? topPad + gearH / 2 : 170;
     const period0 = 6; // seconds per input-shaft revolution, for display
     let g = "";
     const anim = ctx.motion;
@@ -315,14 +323,39 @@ const gears = {
       g += shaftGear(ox + xs[s + 1] * m, b, 180 - 180 / b, dirOf(s + 1), periodOf(s + 1), `driven ${plane}`);
       g += `</g>`;
     });
+    const shaftName = (k) => (k === 0 ? "IN" : k === st.length ? "OUT" : cp ? `S${k}` : `SHAFT ${k}`);
     for (let k = 0; k < xs.length; k++) {
       const cx = ox + xs[k] * m;
-      g += `<circle class="shaft" cx="${cx}" cy="${oy}" r="${Math.max(3, m * 1.6)}"/>`;
-      const lbl = k === 0 ? "IN" : k === st.length ? "OUT" : `SHAFT ${k}`;
-      g += `<g class="shaft-label"><text class="cap" x="${cx}" y="${H - 64}" text-anchor="middle">${lbl}</text>` +
+      const rs = Math.max(3, m * 1.6);
+      g += `<circle class="shaft" cx="${cx}" cy="${oy}" r="${rs}"/>`;
+      if (cp) {
+        // a short tag under each shaft; the numbers live in the table
+        g += `<line class="leader" x1="${cx}" x2="${cx}" y1="${oy + rs + 4}" y2="${topPad + gearH - 16}"/>` +
+          `<text class="cap" x="${cx}" y="${topPad + gearH - 2}" text-anchor="middle">${shaftName(k)}</text>`;
+        continue;
+      }
+      g += `<g class="shaft-label"><text class="cap" x="${cx}" y="${H - 64}" text-anchor="middle">${shaftName(k)}</text>` +
         `<text class="val" x="${cx}" y="${H - 42}" text-anchor="middle">${fmt(r.shafts[k].rpm)} rpm</text>` +
         `<text class="val sub" x="${cx}" y="${H - 22}" text-anchor="middle">${fmt(r.shafts[k].torque)} N·m</text></g>`;
-      g += `<line class="leader" x1="${cx}" x2="${cx}" y1="${oy + Math.max(3, m * 1.6) + 4}" y2="${H - 84}"/>`;
+      g += `<line class="leader" x1="${cx}" x2="${cx}" y1="${oy + rs + 4}" y2="${H - 84}"/>`;
+    }
+    if (cp) {
+      g += `<text class="cap" x="12" y="22">${anim ? "SPEEDS TO SCALE · " : ""}${st.length} STAGE${st.length > 1 ? "S" : ""}</text>`;
+      st.forEach(([a, b], k) => {
+        g += `<text class="lbl" x="12" y="${46 + k * 18}">${k + 1}  ${a}T → ${b}T</text>` +
+          `<text class="lbl" x="${W - 12}" y="${46 + k * 18}" text-anchor="end">${fixed(b / a, 2)} : 1</text>`;
+      });
+      const cols = [12, 96, W - 12];
+      g += `<line class="grid" x1="12" x2="${W - 12}" y1="${tableTop + 8}" y2="${tableTop + 8}"/>`;
+      g += `<text class="cap" x="${cols[0]}" y="${tableTop}">SHAFT</text><text class="cap" x="${cols[1]}" y="${tableTop}">SPEED</text>` +
+        `<text class="cap" x="${cols[2]}" y="${tableTop}" text-anchor="end">TORQUE</text>`;
+      r.shafts.forEach((sh, k) => {
+        const y = tableTop + 30 + k * 22;
+        g += `<text class="cap" x="${cols[0]}" y="${y}">${shaftName(k)}</text>` +
+          `<text class="val" x="${cols[1]}" y="${y}">${fmt(sh.rpm)} rpm</text>` +
+          `<text class="val sub" x="${cols[2]}" y="${y}" text-anchor="end">${fmt(sh.torque)} N·m</text>`;
+      });
+      return svg(W, H, g, "Gear train with the speed and torque of each shaft", true);
     }
     st.forEach(([a, b], k) => {
       const cx = ox + ((xs[k] + xs[k + 1]) / 2) * m;
@@ -383,46 +416,58 @@ const thermal = {
       (r.R_conv > 0 ? `Ignoring that air layer would overestimate the loss as ${fmt(r.q_wall_only)} W, which is why the two resistances are added in series.` : `With no air film, the wall is the only resistance.`)
     : `Left free, the ${fmt(i.L)} m ${esc(r.material.name)} bar ${i.dT >= 0 ? "grows" : "shrinks"} by <b>${fmt(Math.abs(r.dL) / MM)} mm</b>. Clamped between rigid walls it can't, so it ${i.dT >= 0 ? "pushes" : "pulls"} on them with a stress of <b>${fmt(r.stress / MPA)} MPa</b>, whatever its length. ` +
       (r.safe ? `That is under yield. It would take a ${fmt(r.dT_yield)} °C swing to permanently deform it.` : `That is past yield, so the bar would permanently deform. Leave room for it to move, like an expansion joint.`),
-  viz: (r, i) => {
-    const W = 720, H = 420;
+  viz: (r, i, ctx = {}) => {
+    const cp = Boolean(ctx.compact);
+    const W = cp ? COMPACT_W : 720, H = 420;
     if (r.mode === "heat") {
-      const wx0 = 250, wx1 = 360, top = 70, bot = 330;
+      // Geometry for each width: wall position, profile ends, resistor network.
+      const G = cp
+        ? { wx0: 170, wx1: 226, top: 64, bot: 300, pL: 16, pR: W - 12, air: 288, wave: 12, arrowL: 70, net: [50, 96, 176, 224, 304, 348], resW: 80 }
+        : { wx0: 250, wx1: 360, top: 70, bot: 330, pL: 60, pR: 680, air: 530, wave: 20, arrowL: 70, net: [120, 220, 310, 400, 490, 600], resW: 90 };
+      const { wx0, wx1, top, bot } = G;
       const Tin = i.dTw, total = i.dTw;
       const ty = linear(0, total, bot - 20, top + 20);
-      let g = `<text class="cap" x="40" y="34">SECTION THROUGH WALL · TEMPERATURE ABOVE OUTSIDE AIR</text>`;
+      let g = cp
+        ? `<text class="cap" x="16" y="22">SECTION THROUGH WALL</text><text class="cap" x="16" y="38">°C ABOVE OUTSIDE AIR</text>`
+        : `<text class="cap" x="40" y="34">SECTION THROUGH WALL · TEMPERATURE ABOVE OUTSIDE AIR</text>`;
       g += `<rect class="slab" x="${wx0}" y="${top}" width="${wx1 - wx0}" height="${bot - top}"/>`;
-      for (let y = top - (wx1 - wx0); y < bot; y += 12) g += `<line class="hatch" x1="${wx0}" y1="${y + (wx1 - wx0)}" x2="${wx1}" y2="${y}"/>`;
+      let hl = "";
+      for (let y = top - (wx1 - wx0); y < bot; y += 12) hl += `M${wx0} ${y + (wx1 - wx0)}L${wx1} ${y}`;
+      g += `<defs><clipPath id="wall-clip"><rect x="${wx0}" y="${top}" width="${wx1 - wx0}" height="${bot - top}"/></clipPath></defs>` +
+        `<path class="hatch" fill="none" clip-path="url(#wall-clip)" d="${hl}"/>`;
       g += `<rect class="slab-edge" x="${wx0}" y="${top}" width="${wx1 - wx0}" height="${bot - top}"/>`;
       // profile: inside (flat) -> wall (linear) -> air film (curved) -> ambient
       const Tw = r.dT_film; // outer wall surface temperature above ambient
-      let d = `M60 ${ty(Tin)}H${wx0}L${wx1} ${ty(Tw)}`;
-      d += `C${wx1 + 40} ${ty(Tw * 0.15)} ${wx1 + 70} ${ty(0)} ${wx1 + 140} ${ty(0)}H680`;
+      const k = cp ? 0.6 : 1;
+      let d = `M${G.pL} ${ty(Tin)}H${wx0}L${wx1} ${ty(Tw)}`;
+      d += `C${wx1 + 40 * k} ${ty(Tw * 0.15)} ${wx1 + 70 * k} ${ty(0)} ${wx1 + 140 * k} ${ty(0)}H${G.pR}`;
       g += `<path class="curve hot" d="${d}"/>`;
-      g += `<text class="lbl hot-t" x="70" y="${ty(Tin) - 10}">inside +${fmt(Tin)} °C</text>`;
+      g += `<text class="lbl hot-t" x="${G.pL + 4}" y="${ty(Tin) - 10}">inside +${fmt(Tin)} °C</text>`;
       g += `<text class="lbl" x="${wx1 + 10}" y="${ty(Tw) - 8}">surface +${fmt(Tw)} °C</text>`;
-      g += `<text class="lbl" x="670" y="${ty(0) - 10}" text-anchor="end">outside air</text>`;
-      for (let k = 0; k < 4; k++) g += `<path class="air" d="M${wx1 + 170} ${top + 50 + k * 60}c20 -10 40 10 60 0s40 10 60 0"/>`;
+      g += `<text class="lbl" x="${G.pR - 10}" y="${ty(0) - 10}" text-anchor="end">outside air</text>`;
+      const w = G.wave;
+      for (let n = 0; n < 4; n++) g += `<path class="air" d="M${G.air} ${top + 50 + n * 60}c${w} -10 ${2 * w} 10 ${3 * w} 0s${2 * w} 10 ${3 * w} 0"/>`;
       // heat flow arrows
-      for (let k = 0; k < 3; k++) {
-        const y = top + 80 + k * 70;
-        g += `<g class="load"><line x1="${wx0 - 70}" y1="${y}" x2="${wx0 - 14}" y2="${y}"/><path class="fill" d="M${wx0 - 6} ${y}l-9 -4v8Z"/></g>`;
+      for (let n = 0; n < 3; n++) {
+        const y = top + 80 + n * 70;
+        g += `<g class="load"><line x1="${wx0 - G.arrowL}" y1="${y}" x2="${wx0 - 14}" y2="${y}"/><path class="fill" d="M${wx0 - 6} ${y}l-9 -4v8Z"/></g>`;
       }
-      g += `<text class="lbl load-t" x="${wx0 - 72}" y="${top + 60}">q = ${fmt(r.q)} W</text>`;
+      g += `<text class="lbl load-t" x="${wx0 - G.arrowL - 2}" y="${top + 60}">q = ${fmt(r.q)} W</text>`;
       g += dim(wx0, wx1, bot + 26, `${fmt(i.t)} mm`);
       // resistor network
-      const ny = H - 30;
-      const res = (x, w, label) => {
+      const ny = H - 30, [n0, n1, n2, n3, n4, n5] = G.net;
+      const res = (x, rw, label) => {
         let z = `M${x} ${ny}`;
-        for (let k = 0; k < 6; k++) z += `l${w / 12} ${k % 2 ? 7 : -7}l${w / 12} ${k % 2 ? -7 : 7}`;
-        return `<path class="resistor" d="${z}"/><text class="lbl" x="${x + w / 2}" y="${ny - 14}" text-anchor="middle">${label}</text>`;
+        for (let q = 0; q < 6; q++) z += `l${rw / 12} ${q % 2 ? 7 : -7}l${rw / 12} ${q % 2 ? -7 : 7}`;
+        return `<path class="resistor" d="${z}"/><text class="lbl" x="${x + rw / 2}" y="${ny - 14}" text-anchor="middle">${label}</text>`;
       };
-      g += `<line class="wire" x1="120" x2="220" y1="${ny}" y2="${ny}"/>` + res(220, 90, `R wall ${fmt(r.R_cond)}`) +
-        `<line class="wire" x1="310" x2="400" y1="${ny}" y2="${ny}"/>` + res(400, 90, `R air ${fmt(r.R_conv)}`) +
-        `<line class="wire" x1="490" x2="600" y1="${ny}" y2="${ny}"/>` +
-        `<text class="cap" x="112" y="${ny + 4}" text-anchor="end">T in</text><text class="cap" x="608" y="${ny + 4}">T out</text>`;
-      return svg(W, H, g, "Temperature profile through a wall and its thermal resistance network");
+      g += `<line class="wire" x1="${n0}" x2="${n1}" y1="${ny}" y2="${ny}"/>` + res(n1, G.resW, `R wall ${fmt(r.R_cond)}`) +
+        `<line class="wire" x1="${n2}" x2="${n3}" y1="${ny}" y2="${ny}"/>` + res(n3, G.resW, `R air ${fmt(r.R_conv)}`) +
+        `<line class="wire" x1="${n4}" x2="${n5}" y1="${ny}" y2="${ny}"/>` +
+        `<text class="cap" x="${n0 - 8}" y="${ny + 4}" text-anchor="end">T in</text><text class="cap" x="${n5 + 8}" y="${ny + 4}">T out</text>`;
+      return svg(W, H, g, "Temperature profile through a wall and its thermal resistance network", cp);
     }
-    const x0 = 110, len = 440, h = 34;
+    const x0 = cp ? 24 : 110, len = cp ? 296 : 440, h = 34; // leaves room for the drawn growth (≤ 22 % of len)
     const strain = r.dL / i.L;
     const exag = Math.min(0.22 / Math.max(Math.abs(strain), 1e-9), 4000);
     const grow = strain * exag * len;
@@ -432,29 +477,33 @@ const thermal = {
     g += wall(x0, y1 - 18, y1 + h + 18);
     g += `<rect class="bar-ghost" x="${x0}" y="${y1}" width="${len}" height="${h}"/>`;
     g += `<rect class="bar ${heat}" x="${x0}" y="${y1}" width="${Math.max(10, len + grow)}" height="${h}"/>`;
-    g += dim(x0 + len, x0 + len + grow, y1 + h + 26, `ΔL ${fmt(Math.abs(r.dL) / MM)} mm`, "dim res");
+    // on phones the growth label sits under the bar's end, kept inside the frame
+    g += cp
+      ? dim(x0 + len, x0 + len + grow, y1 + h + 26, "", "dim res") +
+        `<text class="lbl res-t" x="${Math.min(x0 + len + grow, W - 8)}" y="${y1 + h + 46}" text-anchor="end">ΔL ${fmt(Math.abs(r.dL) / MM)} mm</text>`
+      : dim(x0 + len, x0 + len + grow, y1 + h + 26, `ΔL ${fmt(Math.abs(r.dL) / MM)} mm`, "dim res");
     g += `<text class="lbl muted" x="${x0 + 8}" y="${y1 + h / 2 + 4}">${esc(r.material.name)} · ${fmt(i.L)} m</text>`;
     const y2 = 230;
-    g += `<text class="cap" x="${x0}" y="${y2 - 36}">CLAMPED BETWEEN RIGID WALLS</text>`;
+    g += `<text class="cap" x="${x0}" y="${y2 - 36}">${cp ? "CLAMPED BETWEEN WALLS" : "CLAMPED BETWEEN RIGID WALLS"}</text>`;
     g += wall(x0, y2 - 18, y2 + h + 18) + wall(x0 + len, y2 - 18, y2 + h + 18, "right");
     g += `<rect class="bar ${heat} stressed" x="${x0}" y="${y2}" width="${len}" height="${h}"/>`;
     const push = i.dT >= 0;
-    for (const [x, dir] of [[x0 + 30, push ? -1 : 1], [x0 + len - 30, push ? 1 : -1]]) {
+    for (const [x, dir] of [[x0 + (cp ? 20 : 30), push ? -1 : 1], [x0 + len - (cp ? 20 : 30), push ? 1 : -1]]) {
       g += `<g class="res"><line x1="${x}" y1="${y2 + h / 2}" x2="${x + dir * 22}" y2="${y2 + h / 2}"/><path class="fill" d="M${x + dir * 29} ${y2 + h / 2}l${-dir * 8} -4v8Z"/></g>`;
     }
-    g += `<text class="lbl res-t" x="${x0 + len / 2}" y="${y2 + h / 2 + 4}" text-anchor="middle">σ = ${fmt(r.stress / MPA)} MPa ${push ? "compression" : "tension"}</text>`;
+    g += `<text class="lbl res-t" x="${x0 + len / 2}" y="${y2 + h / 2 + 4}" text-anchor="middle">σ = ${fmt(r.stress / MPA)} MPa ${cp ? (push ? "push" : "pull") : push ? "compression" : "tension"}</text>`;
     // stress vs ΔT mini chart
     const cx0 = x0, cx1 = x0 + len, cy0 = 320, cy1 = 392;
     const dmax = Math.max(r.dT_yield * 1.15, Math.abs(i.dT) * 1.1);
     const sxx = linear(0, dmax, cx0, cx1), syy = linear(0, r.material.Sy / MPA * 1.15, cy1, cy0);
     g += `<text class="cap" x="${cx0}" y="${cy0 - 12}">CLAMPED STRESS VS |ΔT|</text>`;
     g += `<path class="axis" d="M${cx0} ${cy0}V${cy1}H${cx1}"/>`;
-    g += `<line class="yield" x1="${cx0}" x2="${cx1}" y1="${syy(r.material.Sy / MPA)}" y2="${syy(r.material.Sy / MPA)}"/><text class="lbl" x="${cx1}" y="${syy(r.material.Sy / MPA) - 6}" text-anchor="end">yield ${fmt(r.material.Sy / MPA)} MPa</text>`;
+    g += `<line class="yield" x1="${cx0}" x2="${cx1}" y1="${syy(r.material.Sy / MPA)}" y2="${syy(r.material.Sy / MPA)}"/><text class="lbl" x="${cx0 + 6}" y="${syy(r.material.Sy / MPA) - 6}">yield ${fmt(r.material.Sy / MPA)} MPa</text>`;
     g += `<line class="curve res" x1="${sxx(0)}" y1="${syy(0)}" x2="${sxx(dmax)}" y2="${syy((r.material.E * r.material.alpha * dmax) / MPA)}"/>`;
     g += `<circle class="pt res" cx="${sxx(Math.abs(i.dT))}" cy="${syy(r.stress / MPA)}" r="4"/>`;
     g += `<text class="tick" x="${cx1}" y="${cy1 + 16}" text-anchor="end">${fmt(dmax)} °C</text><text class="tick" x="${cx0}" y="${cy1 + 16}">0</text>`;
-    g += `<text class="cap" x="${W - 24}" y="34" text-anchor="end">GROWTH SHOWN ×${fmt(exag, 2)}</text>`;
-    return svg(W, H, g, "A bar expanding freely, and the same bar clamped between walls");
+    g += `<text class="cap" x="${W - (cp ? 12 : 24)}" y="34" text-anchor="end">${cp ? "" : "GROWTH SHOWN "}×${fmt(exag, 2)}</text>`;
+    return svg(W, H, g, "A bar expanding freely, and the same bar clamped between walls", cp);
   },
   code: (i, m) => i.mode === "heat"
     ? `from mech_toolkit import thermodynamics as th
@@ -711,18 +760,23 @@ const fatigueMod = {
     const spread = r.others ? ` The other lines give ${CRITERIA.filter(([c]) => c !== r.criterion).map(([c, n]) => `${n} ${r.others[c] === null ? "∞" : fixed(r.others[c], 2)}`).join(", ")}.` : "";
     return se + kf + verdict + spread;
   },
-  viz: (r, i) => {
-    const W = 720, H = 560;
+  viz: (r, i, ctx = {}) => {
+    // Phones: the legend gets its own row, both charts span the 400-unit
+    // width and the labels drop their long-hand words.
+    const cp = Boolean(ctx.compact);
+    const W = cp ? COMPACT_W : 720, H = cp ? 610 : 560;
     const sut = r.sut / MPA, sy = r.sy / MPA, se = r.se / MPA, sa = r.sa / MPA, sm = r.sm / MPA;
     const xMin = Math.min(0, sm * 1.25), xMax = Math.max(sut, sm) * 1.06;
     const yMax = Math.max(se * 1.45, sa * 1.25);
-    const box = [84, 70, 690, 322];
+    const box = cp ? [46, 84, W - 14, 352] : [84, 70, 690, 322];
     const x = linear(xMin, xMax, box[0], box[2]), y = linear(0, yMax, box[3], box[1]);
     let g = `<defs><clipPath id="haigh-clip"><rect x="${box[0]}" y="${box[1]}" width="${box[2] - box[0]}" height="${box[3] - box[1]}"/></clipPath></defs>`;
     g += `<text class="cap" x="${box[0]}" y="22">HAIGH DIAGRAM · MPa</text>`;
     // legend
-    const lg = (lx, cls, text, style = "") => `<line class="${cls}" x1="${lx}" x2="${lx + 18}" y1="18" y2="18" style="${style}"/><text class="tick" x="${lx + 24}" y="21.5">${text}</text>`;
-    g += lg(290, "curve res", CRIT_NAME[r.criterion].toLowerCase()) + lg(440, "curve faint", "others") + lg(560, "yield", "yield");
+    const lgY = cp ? 44 : 18;
+    const lg = (lx, cls, text) => `<line class="${cls}" x1="${lx}" x2="${lx + 18}" y1="${lgY}" y2="${lgY}"/><text class="tick" x="${lx + 24}" y="${lgY + 3.5}">${text}</text>`;
+    const lgx = cp ? [box[0], box[0] + 128, box[0] + 238] : [290, 440, 560];
+    g += lg(lgx[0], "curve res", CRIT_NAME[r.criterion].toLowerCase()) + lg(lgx[1], "curve faint", "others") + lg(lgx[2], "yield", "yield");
     g += frame({ x, y, box, xLabel: "mean stress σm", yLabel: "ALTERNATING σa" });
     const sel = r.envelopes[r.criterion];
     const em = sel.m.map((v) => v / MPA), ea = sel.a.map((v) => v / MPA);
@@ -750,28 +804,28 @@ const fatigueMod = {
       if (fa <= yMax && fm <= xMax && fm >= xMin) {
         g += `<line class="dashed" x1="${x(0)}" y1="${y(0)}" x2="${x(fm)}" y2="${y(fa)}"/>`;
         g += `<circle class="pt res" cx="${x(fm)}" cy="${y(fa)}" r="4"/>`;
-        const right = x(fm) < box[2] - 150;
-        g += `<text class="lbl res-t" x="${x(fm) + (right ? 10 : -10)}" y="${y(fa) - 9}" text-anchor="${right ? "start" : "end"}">fails at ${fixed(n, 2)}× this load</text>`;
+        const right = x(fm) < box[2] - (cp ? 110 : 150);
+        g += `<text class="lbl res-t" x="${x(fm) + (right ? 10 : -10)}" y="${y(fa) - 9}" text-anchor="${right ? "start" : "end"}">fails at ${fixed(n, 2)}×${cp ? "" : " this load"}</text>`;
       }
     }
     const px = x(sm), py = y(Math.min(sa, yMax));
     g += `<circle class="pt load" cx="${px}" cy="${py}" r="5.5"/>`;
-    const lr = px < box[2] - 170;
-    g += `<text class="lbl load-t" x="${px + (lr ? 11 : -11)}" y="${py + 17}" text-anchor="${lr ? "start" : "end"}">this part · σa ${fmt(sa)} · σm ${fmt(sm)}</text>`;
+    const lr = px < box[2] - (cp ? 120 : 170);
+    g += `<text class="lbl load-t" x="${px + (lr ? 11 : -11)}" y="${py + 17}" text-anchor="${lr ? "start" : "end"}">${cp ? "" : "this part · "}σa ${fmt(sa)} · σm ${fmt(sm)}</text>`;
 
     // S-N line
-    const sb = [84, 414, 690, 520];
+    const sb = cp ? [46, 444, W - 14, 556] : [84, 414, 690, 520];
     const nx = log(1e3, 1e9, sb[0], sb[2]);
     const fs = r.sn_s.length ? r.sn_s[0] / MPA : se * 1.6;
     const srev = r.srev === null ? Infinity : r.srev / MPA;
     const sTop = Math.max(fs, Math.min(srev, fs * 1.3)) * 1.08;
     const ny = linear(0, sTop, sb[3], sb[1]);
-    g += `<text class="cap" x="${sb[0]}" y="${sb[1] - 32}">S-N LINE · FULLY REVERSED STRESS (MPa) vs CYCLES TO FAILURE</text>`;
+    g += `<text class="cap" x="${sb[0]}" y="${sb[1] - 32}">${cp ? "S-N LINE · σrev (MPa) vs CYCLES" : "S-N LINE · FULLY REVERSED STRESS (MPa) vs CYCLES TO FAILURE"}</text>`;
     g += frame({ x: nx, y: ny, box: sb, xLabel: "cycles N", yLabel: "", xFmt: (v) => `10${["³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹"][Math.round(Math.log10(v)) - 3]}`, yTicks: niceTicksFew(0, sTop) });
     if (r.sn_s.length) {
       const sx = r.sn_n.concat([1e9]), sv = r.sn_s.map((v) => v / MPA).concat([se]);
       g += `<path class="curve res" d="${path(sx, sv, nx, ny)}"/>`;
-      g += `<text class="lbl res-t" x="${nx(1e6) + 8}" y="${ny(se) - 7}">endurance limit ${fmt(se)}</text>`;
+      g += `<text class="lbl res-t" x="${nx(1e6) + 8}" y="${ny(se) - 7}">${cp ? "Se" : "endurance limit"} ${fmt(se)}</text>`;
     }
     if (Number.isFinite(srev) && srev > 0) {
       const yy = ny(Math.min(srev, sTop));
@@ -782,11 +836,11 @@ const fatigueMod = {
         g += `<circle class="pt load" cx="${nx(lifeN)}" cy="${yy}" r="4.5"/>`;
       }
       const tx = r.infinite ? sb[2] : nx(lifeN);
-      const anchor = r.infinite || tx > sb[2] - 160 ? "end" : "start";
+      const anchor = r.infinite || tx > sb[2] - (cp ? 220 : 160) ? "end" : "start";
       const below = r.infinite || srev < se * 1.25;
       g += `<text class="lbl load-t" x="${tx + (anchor === "start" ? 9 : -4)}" y="${below ? yy + 16 : yy - 8}" text-anchor="${anchor}">${r.infinite ? "σrev " + fmt(srev) + " MPa · infinite life" : "σrev " + fmt(srev) + " MPa · " + cycles(r.life) + " cycles"}</text>`;
     }
-    return svg(W, H, `<g class="halo">${g}</g>`, "Haigh fatigue diagram with the failure lines and this part's operating point, and the S-N line with its predicted life");
+    return svg(W, H, `<g class="halo">${g}</g>`, "Haigh fatigue diagram with the failure lines and this part's operating point, and the S-N line with its predicted life", cp);
   },
   code: (i, m) => `from mech_toolkit import fatigue
 
@@ -855,15 +909,16 @@ const shaftsMod = {
         : ` <b>Danger:</b> ${fmt(i.rpm)} rpm is ${fixed(r.speed_ratio * 100, 0)} % of the first critical speed (${fmt(r.crit_rpm)} rpm), where the shaft whirls violently. Stiffen it (bigger diameter, shorter span) or move the gear toward a bearing.`;
     return fit + why + crit;
   },
-  viz: (r, i) => {
-    const W = 720, H = 600;
+  viz: (r, i, ctx = {}) => {
+    const cp = Boolean(ctx.compact);
+    const W = cp ? COMPACT_W : 720, H = cp ? 620 : 600;
     // ---- elevation: shaft between bearings with the gear
-    const x0 = 120, x1 = 600, cy = 92, L = i.L;
+    const x0 = cp ? 84 : 120, x1 = cp ? W - 44 : 600, cy = 92, L = i.L;
     const sx = linear(0, L, x0, x1);
     const rad = 8 + Math.min(12, i.d / 12);
     const gx = sx((i.x / 100) * L);
-    let g = `<text class="cap" x="${x0 - 60}" y="24">ELEVATION · NOT TO SCALE</text>`;
-    g += `<line class="phantom" x1="${x0 - 50}" x2="${x1 + 50}" y1="${cy}" y2="${cy}"/>`;
+    let g = `<text class="cap" x="${cp ? 12 : x0 - 60}" y="24">ELEVATION · NOT TO SCALE</text>`;
+    g += `<line class="phantom" x1="${x0 - (cp ? 44 : 50)}" x2="${x1 + (cp ? 40 : 50)}" y1="${cy}" y2="${cy}"/>`;
     g += `<rect class="shaft-body" x="${x0 - 36}" y="${cy - rad}" width="${x1 - x0 + 72}" height="${rad * 2}"/>`;
     // shoulder near the gear (where Kf applies)
     const sh = rad * 1.25;
@@ -881,21 +936,26 @@ const shaftsMod = {
     // torque arrow at the left end
     const tx = x0 - 52;
     g += `<path class="load-line" d="M${tx + 4} ${cy - rad - 8} A ${rad + 10} ${rad + 10} 0 0 0 ${tx + 4} ${cy + rad + 8}"/><path class="fill-load" d="M${tx + 12} ${cy + rad + 8}l-9 -5v10Z"/>`;
-    g += `<text class="lbl load-t" x="${tx - 14}" y="${cy + 4}" text-anchor="end">T ${fmt(i.Tm)} N·m</text>`;
-    g += `<g class="dim res"><line x1="${gx + 48}" y1="${cy - rad}" x2="${gx + 48}" y2="${cy + rad}"/><path class="fill" d="M${gx + 48} ${cy - rad}l-3 6h6Z M${gx + 48} ${cy + rad}l-3 -6h6Z"/></g>`;
-    g += `<text class="lbl res-t" x="${gx + 56}" y="${cy + 4}">Ø${fmt(i.d)}</text>`;
+    // phones have no room left of the arrow, so the torque reads under it
+    g += cp
+      ? `<text class="lbl load-t" x="12" y="${cy + rad + 44}">T ${fmt(i.Tm)} N·m</text>`
+      : `<text class="lbl load-t" x="${tx - 14}" y="${cy + 4}" text-anchor="end">T ${fmt(i.Tm)} N·m</text>`;
+    const dside = gx + 48 + 60 > W ? -1 : 1; // diameter callout flips left near the right edge
+    const dxl = gx + dside * 48;
+    g += `<g class="dim res"><line x1="${dxl}" y1="${cy - rad}" x2="${dxl}" y2="${cy + rad}"/><path class="fill" d="M${dxl} ${cy - rad}l-3 6h6Z M${dxl} ${cy + rad}l-3 -6h6Z"/></g>`;
+    g += `<text class="lbl res-t" x="${dxl + dside * 8}" y="${cy + 4}" text-anchor="${dside > 0 ? "start" : "end"}">Ø${fmt(i.d)}</text>`;
     g += dim(x0, x1, cy + rad + 52, `span ${fmt(L)} mm`);
 
     // ---- n vs d chart
-    const box = [84, 232, 690, 470];
+    const box = cp ? [44, 240, W - 14, 474] : [84, 232, 690, 470];
     const ds = r.curve_d.map((v) => v / MM);
     const nTop = Math.max(i.n_target * 1.8, 3);
     const x = linear(ds[0], ds[ds.length - 1], box[0], box[2]);
     const y = linear(0, nTop, box[3], box[1]);
     const clip = (v) => (v === null ? nTop * 2 : Math.min(v, nTop * 2));
     let body = "";
-    g += `<text class="cap" x="${box[0]}" y="${box[1] - 34}">SAFETY FACTOR vs DIAMETER · Se RE-EVALUATED AT EACH SIZE</text>`;
-    g += frame({ x, y, box, xLabel: "diameter (mm)", yLabel: "SAFETY FACTOR n", yTicks: linear(0, nTop, 0, 1).ticks(4) });
+    g += `<text class="cap" x="${box[0]}" y="${box[1] - 34}">${cp ? "SAFETY FACTOR vs DIAMETER" : "SAFETY FACTOR vs DIAMETER · Se RE-EVALUATED AT EACH SIZE"}</text>`;
+    g += frame({ x, y, box, xLabel: "diameter (mm)", yLabel: cp ? "n" : "SAFETY FACTOR n", yTicks: linear(0, nTop, 0, 1).ticks(4) });
     // fail band below n = 1
     g += `<rect class="fail-band" x="${box[0]}" y="${y(1)}" width="${box[2] - box[0]}" height="${box[3] - y(1)}"/>`;
     g += `<text class="tick" x="${box[2] - 6}" y="${y(1) + 14}" text-anchor="end">fails below n = 1</text>`;
@@ -922,22 +982,23 @@ const shaftsMod = {
     const nHere = Math.min(r.nf ?? Infinity, r.ny ?? Infinity);
     const px = x(i.d), py = y(Math.min(r.nf ?? nTop, nTop * 0.97));
     g += `<circle class="pt res" cx="${px}" cy="${py}" r="5.5"/>`;
-    const right = px < box[2] - 150;
+    const right = px < box[2] - (cp ? 110 : 150);
     g += `<text class="lbl res-t" x="${px + (right ? 10 : -10)}" y="${py - 9}" text-anchor="${right ? "start" : "end"}">Ø${fmt(i.d)} · n ${Number.isFinite(nHere) ? fixed(nHere, 2) : "∞"}</text>`;
 
     // ---- speed strip
-    const s0 = 84, s1 = 690, syy = 560;
-    g += `<text class="cap" x="${s0}" y="${syy - 36}">RUNNING SPEED vs FIRST CRITICAL SPEED</text>`;
+    const s0 = cp ? 44 : 84, s1 = cp ? W - 14 : 690, syy = cp ? 580 : 560;
+    g += `<text class="cap" x="${s0}" y="${syy - 36}">${cp ? "RUNNING vs CRITICAL SPEED" : "RUNNING SPEED vs FIRST CRITICAL SPEED"}</text>`;
     const sMax = Math.max(r.crit_rpm * 1.15, i.rpm * 1.1);
     const ss = linear(0, sMax, s0, s1);
     g += `<rect class="speed-warn" x="${ss(r.crit_rpm * 0.5)}" y="${syy - 5}" width="${ss(r.crit_rpm) - ss(r.crit_rpm * 0.5)}" height="10"/>`;
     g += `<line class="axis" x1="${s0}" x2="${s1}" y1="${syy}" y2="${syy}"/>`;
     g += `<line class="yield" x1="${ss(r.crit_rpm)}" x2="${ss(r.crit_rpm)}" y1="${syy - 12}" y2="${syy + 12}" style="stroke-dasharray:none;stroke-width:1.5"/>`;
-    g += `<text class="tick" x="${ss(r.crit_rpm)}" y="${syy + 24}" text-anchor="middle" style="fill:var(--bad)">critical ${fmt(r.crit_rpm)} rpm</text>`;
+    const cAnchor = ss(r.crit_rpm) > s1 - 64 ? "end" : "middle";
+    g += `<text class="tick" x="${ss(r.crit_rpm) + (cAnchor === "end" ? 6 : 0)}" y="${syy + 24}" text-anchor="${cAnchor}" style="fill:var(--bad)">critical ${fmt(r.crit_rpm)} rpm</text>`;
     g += `<path class="fill-load" d="M${ss(i.rpm)} ${syy - 6}l-5 -9h10Z"/>`;
     g += `<text class="lbl load-t" x="${ss(i.rpm)}" y="${syy - 19}" text-anchor="${ss(i.rpm) > s1 - 80 ? "end" : ss(i.rpm) < s0 + 80 ? "start" : "middle"}">running ${fmt(i.rpm)} rpm</text>`;
     g += `<text class="tick" x="${s0}" y="${syy + 24}">0</text>`;
-    return svg(W, H, `<g class="halo">${g}</g>`, "Shaft elevation, safety factor against diameter for each fatigue criterion, and running speed against the first critical speed");
+    return svg(W, H, `<g class="halo">${g}</g>`, "Shaft elevation, safety factor against diameter for each fatigue criterion, and running speed against the first critical speed", cp);
   },
   code: (i, m) => `from mech_toolkit import shafts
 

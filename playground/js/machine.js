@@ -3,7 +3,7 @@
 // 12 Bolted joints (the clamped section and the joint diagram).
 // Same contract as every entry in modules.js.
 
-import { esc, fmt, fixed, linear, frame, svg, path, groundH, dim } from "./viz.js";
+import { esc, fmt, fixed, linear, frame, svg, path, groundH, dim, COMPACT_W } from "./viz.js";
 
 const MM = 1e-3, KN = 1e3, MPA = 1e6;
 const nfx = (n, d = 2) => (n === null || n === undefined ? "∞" : fixed(n, d));
@@ -118,8 +118,12 @@ export const springsMod = {
     if (failed.length) out += ` Outside Shigley's guidelines: ${failed.map(esc).join("; ")}.`;
     return out;
   },
-  viz: (r, i) => {
-    const W = 720, H = 760;
+  viz: (r, i, ctx = {}) => {
+    // Phones: four coils in a 400-unit row (narrower scale, labels on two
+    // lines), and the chart's right axis keeps its numbers inside the frame.
+    const cp = Boolean(ctx.compact);
+    const W = cp ? COMPACT_W : 720;
+    let H = cp ? 744 : 760;
     const L0 = i.L0, Ls = r.Ls / MM, k = r.rate / 1e3; // mm, N/mm
     const solidAt = (F) => F >= r.F_solid;
     const states = [
@@ -128,42 +132,49 @@ export const springsMod = {
       ["WORKING", solidAt(i.Fmax) ? Ls : L0 - i.Fmax / k, i.Fmax],
       ["SOLID", Ls, r.F_solid],
     ];
-    const yBase = 372, hMax = 292;
-    const s = Math.min(hMax / L0, 112 / i.OD);
+    const hMax = cp ? 276 : 292;
+    const s = Math.min(hMax / L0, (cp ? 68 : 112) / i.OD);
+    // a squat spring on a phone is width-limited: close the empty band above it
+    const lift = cp ? Math.max(0, hMax - L0 * s - 12) : 0;
+    const yBase = (cp ? 356 : 372) - lift;
+    const ax = cp ? 40 : 70, gR = cp ? W - 12 : 690; // length axis, right end of the guides
     const ly = linear(0, L0, yBase, yBase - L0 * s);
     const nt = r.Nt, ne = DEAD_COILS[r.end_type] ?? 0;
-    let g = `<text class="cap" x="24" y="24">SIDE VIEW · TO SCALE · ${esc(r.wire_name.toUpperCase())}</text>`;
+    let g = `<text class="cap" x="${cp ? 12 : 24}" y="24">SIDE VIEW · TO SCALE · ${esc((cp ? r.wire_name.replace(/^.*\((.*)\)$/, "$1") : r.wire_name).toUpperCase())}</text>`;
     // length axis
-    g += `<line class="axis" x1="70" x2="70" y1="${yBase}" y2="${ly(L0)}"/>`;
+    g += `<line class="axis" x1="${ax}" x2="${ax}" y1="${yBase}" y2="${ly(L0)}"/>`;
     for (const t of linear(0, L0, 0, 1).ticks(4)) {
-      g += `<line class="axis" x1="66" x2="70" y1="${ly(t)}" y2="${ly(t)}"/><text class="tick" x="61" y="${ly(t) + 3.5}" text-anchor="end">${fmt(t)}</text>`;
+      g += `<line class="axis" x1="${ax - 4}" x2="${ax}" y1="${ly(t)}" y2="${ly(t)}"/><text class="tick" x="${ax - 9}" y="${ly(t) + 3.5}" text-anchor="end">${fmt(t)}</text>`;
     }
-    g += `<text class="axis-label" x="70" y="${ly(L0) - 12}" text-anchor="middle">mm</text>`;
+    g += `<text class="axis-label" x="${ax}" y="${ly(L0) - 12}" text-anchor="middle">mm</text>`;
     // guides for solid length and the buckling length
-    g += `<line class="dashed" x1="74" x2="690" y1="${ly(Ls)}" y2="${ly(Ls)}"/>`;
+    g += `<line class="dashed" x1="${ax + 4}" x2="${gR}" y1="${ly(Ls)}" y2="${ly(Ls)}"/>`;
     if (r.y_cr !== null && r.y_cr / MM < L0 - Ls) {
       const yb = ly(L0 - r.y_cr / MM);
-      g += `<line class="yield" x1="74" x2="690" y1="${yb}" y2="${yb}"/><text class="tick" x="690" y="${yb - 6}" text-anchor="end" style="fill:var(--bad)">buckles below ${fmt(L0 - r.y_cr / MM)} mm</text>`;
+      g += `<line class="yield" x1="${ax + 4}" x2="${gR}" y1="${yb}" y2="${yb}"/><text class="tick" x="${gR}" y="${yb - 6}" text-anchor="end" style="fill:var(--bad)">buckles below ${fmt(L0 - r.y_cr / MM)} mm</text>`;
     }
-    g += groundH(96, 690, yBase);
+    g += groundH(cp ? ax + 12 : 96, gR, yBase);
     states.forEach(([name, len, F], j) => {
-      const cx = 168 + j * 146;
+      const cx = cp ? ax + 52 + j * ((W - ax - 52 - 44) / 3) : 168 + j * 146;
       const bad = (name === "WORKING" && (solidAt(i.Fmax) || r.buckles)) || (name === "INSTALLED" && solidAt(i.Fmin));
       g += coil(cx, yBase, len, i, s, nt, ne, `coil-${j}`);
       if (j > 0 && j < 3) g += `<path class="fill-load" d="M${cx} ${yBase - len * s - 9}l-5 -9h10Z"/><line class="load-line" x1="${cx}" x2="${cx}" y1="${yBase - len * s - 16}" y2="${yBase - len * s - 34}"/>`;
       g += `<text class="cap" x="${cx}" y="${yBase + 32}" text-anchor="middle" ${bad ? 'style="fill:var(--bad)"' : ""}>${name}</text>`;
-      g += `<text class="tick" x="${cx}" y="${yBase + 48}" text-anchor="middle">${fmt(len)} mm · ${fmt(F)} N</text>`;
+      g += cp
+        ? `<text class="tick" x="${cx}" y="${yBase + 48}" text-anchor="middle">${fmt(len)} mm</text><text class="tick" x="${cx}" y="${yBase + 63}" text-anchor="middle">${fmt(F)} N</text>`
+        : `<text class="tick" x="${cx}" y="${yBase + 48}" text-anchor="middle">${fmt(len)} mm · ${fmt(F)} N</text>`;
     });
 
     // ---- force against deflection, with shear stress on the right axis
-    const box = [84, 520, 640, 712];
+    const box = cp ? [44, 512 - lift, W - 50, 696 - lift] : [84, 520, 640, 712];
+    H -= lift;
     const ySolid = L0 - Ls;
     const xMax = ySolid * 1.06;
     const Ftop = Math.max(r.F_solid, Math.min(r.F_yield, r.F_solid * 1.6), i.Fmax) * 1.12;
     const x = linear(0, xMax, box[0], box[2]);
     const y = linear(0, Ftop, box[3], box[1]);
     const tauPerN = r.tau_max / i.Fmax;
-    g += `<text class="cap" x="${box[0]}" y="${box[1] - 34}">FORCE vs DEFLECTION · SHEAR STRESS ON THE RIGHT</text>`;
+    g += `<text class="cap" x="${box[0]}" y="${box[1] - 34}">${cp ? "FORCE vs DEFLECTION · τ ON THE RIGHT" : "FORCE vs DEFLECTION · SHEAR STRESS ON THE RIGHT"}</text>`;
     g += frame({ x, y, box, xLabel: "deflection (mm)", yLabel: "FORCE (N)" });
     for (const t of linear(0, (Ftop * tauPerN) / MPA, 0, 1).ticks(4)) {
       const yy = y((t * MPA) / tauPerN);
@@ -185,12 +196,17 @@ export const springsMod = {
     g += `<path class="curve faint" d="M${x(ySolid)} ${y(r.F_solid)}V${box[1]}"/>`;
     g += `<circle class="pt res" cx="${x(ySolid)}" cy="${y(r.F_solid)}" r="4.5"/>`;
     g += `<text class="lbl res-t" x="${x(ySolid) - 8}" y="${y(r.F_solid) - 9}" text-anchor="end">solid · ${fmt(r.F_solid)} N</text>`;
+    // a short stroke puts the two points close together: lift the working label above its point
+    const close = Math.abs(x(d2) - x(d1)) < 100 && Math.abs(y(Math.min(i.Fmax, r.F_solid)) - y(Math.min(i.Fmin, r.F_solid))) < 24;
     for (const [dd, F, lab] of [[d1, i.Fmin, "installed"], [d2, i.Fmax, "working"]]) {
       if (F <= 0) continue;
+      const above = close && lab === "working", left = above && x(dd) > box[0] + 110;
       g += `<circle class="pt load" cx="${x(dd)}" cy="${y(Math.min(F, r.F_solid))}" r="4.5"/>`;
-      g += `<text class="lbl load-t" x="${x(dd) + 9}" y="${y(Math.min(F, r.F_solid)) + 16}">${lab} ${fmt(F)} N</text>`;
+      // above-left when there is room, otherwise level with the point on its right
+      const dy = above ? (left ? -10 : 5) : 16;
+      g += `<text class="lbl load-t" x="${x(dd) + (left ? -9 : 12)}" y="${y(Math.min(F, r.F_solid)) + dy}"${left ? ' text-anchor="end"' : ""}>${lab} ${fmt(F)} N</text>`;
     }
-    return svg(W, H, `<g class="halo">${g}</g>`, "Spring drawn to scale at free, installed, working and solid length, and its force against deflection");
+    return svg(W, H, `<g class="halo">${g}</g>`, "Spring drawn to scale at free, installed, working and solid length, and its force against deflection", cp);
   },
   code: (i) => `from mech_toolkit import springs
 
@@ -272,16 +288,19 @@ export const jointsMod = {
     out += ` Member stiffness by the 30° pressure cones is ${fmt(r.km / 1e6)} MN/m; Wileman's finite-element fit gives ${fmt(r.km_w / 1e6)} MN/m (${dk >= 0 ? "+" : ""}${fixed(dk, 0)} %).`;
     return out;
   },
-  viz: (r, i) => {
-    const W = 720, H = 680;
+  viz: (r, i, ctx = {}) => {
+    // Phones: section, joint diagram and safety factors stacked full width.
+    const cp = Boolean(ctx.compact);
+    const W = cp ? COMPACT_W : 720, H = cp ? 900 : 680;
     const d = r.d / MM, grip = r.grip / MM, L = r.L / MM, tw = r.washer / MM, nut = r.nut / MM;
     const head = 0.65 * d, across = 1.6 * d, wOD = 2.1 * d, Dw = 1.5 * d;
     const plateHalf = Math.max(2.6 * d, Dw / 2 + (grip / 2) * Math.tan(Math.PI / 6) + 0.8 * d);
     const total = head + L;
-    const s = Math.min(380 / total, 142 / plateHalf);
-    const cx = 182, y0 = 70 + Math.max(0, (380 - total * s) / 2);
+    const secH = cp ? 290 : 380;
+    const s = Math.min(secH / total, (cp ? 128 : 142) / plateHalf);
+    const cx = cp ? 168 : 182, y0 = (cp ? 50 : 70) + Math.max(0, (secH - total * s) / 2);
     const X = (mm) => cx + mm * s, Y = (mm) => y0 + mm * s; // mm from the axis / from the head top
-    let g = `<text class="cap" x="24" y="24">SECTION · TO SCALE · ${esc(r.size)}×${fixed(r.pitch / MM, 2)} CLASS ${esc(i.grade)}</text>`;
+    let g = `<text class="cap" x="${cp ? 12 : 24}" y="24">SECTION · TO SCALE · ${esc(r.size)}×${fixed(r.pitch / MM, 2)} CLASS ${esc(i.grade)}</text>`;
     const yHead = head, yTop = head, yGrip = yTop + grip, yEnd = head + L;
     const layers = [];
     let z = yTop;
@@ -324,14 +343,14 @@ export const jointsMod = {
     g += `<text class="lbl res-t" x="${X(-plateHalf)}" y="${Y(yEnd) + 44}">30° pressure cones → km ${fmt(r.km / 1e6)} MN/m</text>`;
 
     // ---- joint diagram
-    const box = [452, 70, 690, 430];
+    const box = cp ? [56, 456, W - 20, 680] : [452, 70, 690, 430];
     const db = r.Fi / r.kb, dm = r.Fi / r.km;
     const xMax = Math.max(db + dm, r.P > r.P0 ? r.P / r.kb : 0) * 1.12;
     const proof = r.Sp * r.At;
     const yMax = Math.max(proof, r.Fb) * 1.1;
     const x = linear(0, xMax / 1e-6, box[0], box[2]);
     const y = linear(0, yMax / KN, box[3], box[1]);
-    g += `<text class="cap" x="${box[0]}" y="24">JOINT DIAGRAM · ONE BOLT</text>`;
+    g += `<text class="cap" x="${cp ? 12 : box[0]}" y="${cp ? box[1] - 40 : 24}">JOINT DIAGRAM · ONE BOLT</text>`;
     g += frame({ x, y, box, xLabel: "stretch / squeeze (µm)", yLabel: "FORCE (kN)", xTicks: linear(0, xMax / 1e-6, 0, 1).ticks(3) });
     g += `<line class="yield" x1="${box[0]}" x2="${box[2]}" y1="${y(proof / KN)}" y2="${y(proof / KN)}"/>`;
     g += `<text class="tick" x="${box[0] + 6}" y="${y(proof / KN) - 6}" style="fill:var(--bad)">proof ${fmt(proof / KN)} kN</text>`;
@@ -357,9 +376,9 @@ export const jointsMod = {
     if (r.n0 !== null && r.n0 < 1.15) g += `<circle class="pt load" cx="${x(u(db + dm))}" cy="${y(f(r.P0))}" r="4"/>`;
 
     // ---- safety factor strip
-    const sb = [178, 548, 640];
+    const sb = cp ? [150, 790, W - 50] : [178, 548, 640];
     const nx = linear(0, 4, sb[0], sb[2]);
-    g += `<text class="cap" x="24" y="${sb[1] - 22}">SAFETY FACTORS · PER BOLT</text>`;
+    g += `<text class="cap" x="${cp ? 12 : 24}" y="${sb[1] - 22}">SAFETY FACTORS · PER BOLT</text>`;
     const rows = [["yield", "Proof (yield)", r.np], ["load", "Load factor", r.nL], ["separation", "Separation", r.n0], ["fatigue", "Fatigue (Goodman)", r.nf]];
     rows.forEach(([key, name, n], j) => {
       const yy = sb[1] + j * 30;
@@ -373,7 +392,7 @@ export const jointsMod = {
     g += `<line class="yield" x1="${nx(1)}" x2="${nx(1)}" y1="${sb[1] - 10}" y2="${sb[1] + 100}"/>`;
     g += `<text class="tick" x="${nx(1)}" y="${sb[1] + 116}" text-anchor="middle" style="fill:var(--bad)">n = 1</text>`;
     for (const t of [2, 3]) g += `<text class="tick" x="${nx(t)}" y="${sb[1] + 116}" text-anchor="middle">${t}</text>`;
-    return svg(W, H, `<g class="halo">${g}</g>`, "Bolted joint cross-section with pressure cones, joint diagram, and safety factors");
+    return svg(W, H, `<g class="halo">${g}</g>`, "Bolted joint cross-section with pressure cones, joint diagram, and safety factors", cp);
   },
   code: (i) => {
     const E = (m) => `get_material("${m}").elastic_modulus`;

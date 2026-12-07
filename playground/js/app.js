@@ -1,7 +1,7 @@
 // app.js — routing, state, inputs, undo/redo and rendering.
 
 import { MODULES, defaults } from "./modules.js";
-import { NOTES, ABOUT } from "./content.js";
+import { NOTES, ABOUT, DOCS } from "./content.js";
 import { History } from "./history.js";
 import { esc, fmt } from "./viz.js";
 import { CLI } from "./cli.js";
@@ -146,7 +146,7 @@ function render({ animate = true } = {}) {
     <section class="notes">
       <div class="note"><h2>Purpose</h2><p>${n.purpose ?? ""}</p></div>
       <div class="note"><h2>Approach</h2><ol>${(n.approach ?? []).map((a) => `<li>${a}</li>`).join("")}</ol></div>
-      <div class="note"><h2>Reading the result</h2><p>${n.result ?? ""}</p>${n.source ? `<p class="source">${esc(n.source)}</p>` : ""}</div>
+      <div class="note"><h2>Reading the result</h2><p>${n.result ?? ""}</p>${n.source ? `<p class="source">${esc(n.source)}</p>` : ""}${docLinks(mod.id)}</div>
     </section>
 
     <section class="code">
@@ -693,6 +693,16 @@ function paletteItems() {
     { title: "View source on GitHub", hint: "Haneet10/Mech-Lab", tag: "↗", keywords: "repo code github", run: () => window.open(REPO, "_blank", "noopener") },
   ].filter(Boolean).map((a) => ({ group: "Actions", ...a }));
   return [...mods, ...actions];
+}
+
+/** Links from a tab to its formulas in docs/theory.md and its checks in docs/validation.md. */
+function docLinks(id) {
+  const d = DOCS[id];
+  if (!d) return "";
+  const a = (file, anchor, label) =>
+    `<a href="${REPO}/blob/main/docs/${file}.md#${anchor}" target="_blank" rel="noopener">${label}<span aria-hidden="true"> ↗</span></a>`;
+  const links = [d.theory && a("theory", d.theory, "Formulas"), d.validation && a("validation", d.validation, "Textbook checks")].filter(Boolean);
+  return `<p class="doc-links">${links.join("")}</p>`;
 }
 
 // ------------------------------------------------------------------ calculation sheet

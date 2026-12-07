@@ -148,8 +148,8 @@ export function dim(x0, x1, y, label, cls = "dim") {
   return `<g class="${cls}"><line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}"/>` +
     `<path class="fill" d="M${x0} ${y}l8 -3v6Z M${x1} ${y}l-8 -3v6Z"/>` +
     `<line x1="${x0}" y1="${y - 8}" x2="${x0}" y2="${y + 8}"/><line x1="${x1}" y1="${y - 8}" x2="${x1}" y2="${y + 8}"/>` +
-    `<rect class="knock" x="${mx - w / 2}" y="${y - 9}" width="${w}" height="18"/>` +
-    `<text x="${mx}" y="${y + 4}" text-anchor="middle">${esc(label)}</text></g>`;
+    (label ? `<rect class="knock" x="${mx - w / 2}" y="${y - 9}" width="${w}" height="18"/>` +
+    `<text x="${mx}" y="${y + 4}" text-anchor="middle">${esc(label)}</text>` : "") + `</g>`;
 }
 
 /** Hatched fixed support (wall). side = "left" | "right" | "bottom" | "top" */

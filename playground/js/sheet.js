@@ -1,7 +1,7 @@
 // sheet.js — the printable calculation sheet.
 //
 // Printing a module tab (the Print sheet button, the palette, or Ctrl+P)
-// swaps the interactive page for a one-page sheet laid out like an
+// swaps the interactive page for a sheet (one page, two for the big machine-design tabs) laid out like an
 // engineering calculation: a title block, the inputs, the diagram, the
 // results with their verdicts, the method and source, and the exact
 // Python and terminal commands that reproduce it. The print stylesheet

@@ -235,3 +235,20 @@ def test_required_rating_rejects_bad_inputs():
         bearing_life.required_dynamic_load_rating(0, 125)
     with pytest.raises(ValueError, match="target_l10"):
         bearing_life.required_dynamic_load_rating(2000, -1)
+
+
+def test_two_stage_reducer_hand_calc():
+    # 1750 rpm, 4.5 N*m motor into 18:54 then 16:48 (3 x 3 = 9:1), 97 % per mesh.
+    # out speed = 1750 / 9 = 194.44 rpm; out torque = 4.5 * 9 * 0.97^2 = 38.106 N*m
+    train = GearTrain([GearStage(18, 54), GearStage(16, 48)])
+    assert math.isclose(train.overall_ratio, 9.0, rel_tol=1e-12)
+    assert math.isclose(train.output_speed(1750), 194.444, rel_tol=1e-5)
+    assert math.isclose(train.output_torque(4.5, efficiency_per_stage=0.97), 38.10645, rel_tol=1e-5)
+
+
+def test_ball_bearing_hours_hand_calc():
+    # C = 14 kN, P = 2 kN, ball (p = 3): L10 = 7^3 = 343 million rev;
+    # at 1800 rpm that is 343e6 / (1800 * 60) = 3175.9 h.
+    r = bearing_life.bearing_l10_life(14_000, 2_000, bearing_type="ball", speed_rpm=1800)
+    assert math.isclose(r.l10_revolutions, 343.0, rel_tol=1e-12)
+    assert math.isclose(r.l10_hours, 3175.93, rel_tol=1e-5)

@@ -134,6 +134,23 @@ export const NOTES = {
   },
 };
 
+// Where each module's formulas and textbook checks are written up: anchors
+// in docs/theory.md and docs/validation.md (GitHub heading slugs).
+export const DOCS = {
+  beams: { theory: "beam-calculator", validation: "beams" },
+  stress: { theory: "stress-analysis", validation: "stress" },
+  gears: { theory: "gear-ratio", validation: "gears" },
+  thermal: { theory: "thermodynamics", validation: "thermal" },
+  bearings: { theory: "bearing-life-iso-281", validation: "bearings" },
+  buckling: { theory: "column-buckling", validation: "buckling" },
+  fatigue: { theory: "fatigue", validation: "fatigue" },
+  shafts: { theory: "shafts", validation: "shafts" },
+  springs: { theory: "springs", validation: "springs" },
+  joints: { theory: "bolted-joints", validation: "bolted-joints" },
+  materials: { theory: "notes-on-assumptions" },
+  units: { validation: "units" },
+};
+
 // The About page. Edit freely: the layout adapts to however many sections
 // and items you add.
 export const ABOUT = {
@@ -169,6 +186,7 @@ export const ABOUT = {
   links: [
     ["Source code", "https://github.com/Haneet10/Mech-Lab"],
     ["Formula reference", "https://github.com/Haneet10/Mech-Lab/blob/main/docs/theory.md"],
+    ["Validation against textbooks", "https://github.com/Haneet10/Mech-Lab/blob/main/docs/validation.md"],
     ["Truss Lab", "https://haneet10.github.io/Truss-Lab/"],
   ],
 };

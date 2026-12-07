@@ -82,3 +82,20 @@ def test_factor_of_safety():
 def test_is_safe():
     assert stress_analysis.is_safe(250e6, 100e6)
     assert not stress_analysis.is_safe(250e6, 300e6)
+
+
+def test_general_plane_stress_hand_calc():
+    # sx = 80, sy = -20, txy = 30 MPa (the playground's default element).
+    # centre c = 30, radius R = sqrt(50^2 + 30^2) = 58.310 MPa
+    # s1 = 88.310, s2 = -28.310, tau_max = 58.310 MPa
+    # 2 theta_p = atan2(30, 50) = 30.964 deg -> theta_p = 15.482 deg
+    # von Mises = sqrt(s1^2 - s1 s2 + s2^2) = sqrt(80^2 + 80*20 + 20^2 + 3*30^2) = 105.357 MPa
+    r = stress_analysis.principal_stresses(80e6, -20e6, 30e6)
+    assert math.isclose(r.sigma_1, 88.3095e6, rel_tol=1e-5)
+    assert math.isclose(r.sigma_2, -28.3095e6, rel_tol=1e-5)
+    assert math.isclose(r.max_shear_stress, 58.3095e6, rel_tol=1e-5)
+    assert math.isclose(r.angle_principal_deg, 15.4819, rel_tol=1e-4)
+    vm = stress_analysis.von_mises_stress(80e6, -20e6, 30e6)
+    assert math.isclose(vm, 105.357e6, rel_tol=1e-5)
+    # the invariant form and the principal form agree
+    assert math.isclose(vm, math.sqrt(r.sigma_1 ** 2 - r.sigma_1 * r.sigma_2 + r.sigma_2 ** 2), rel_tol=1e-12)
