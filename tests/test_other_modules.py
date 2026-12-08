@@ -175,8 +175,26 @@ def test_bearing_l10_life_with_speed_gives_hours():
     result = bearing_life.bearing_l10_life(
         dynamic_load_rating=10000, equivalent_load=2000, bearing_type="ball", speed_rpm=1000
     )
-    assert result.l10_hours is not None
-    assert result.l10_hours > 0
+    # 125 million revolutions at 1000 rpm = 125e6 / 60000 h
+    assert math.isclose(result.l10_hours, 125e6 / (1000 * 60), rel_tol=1e-12)
+
+
+@pytest.mark.parametrize("rpm", [0, -1500, float("nan"), float("inf")])
+def test_bearing_l10_rejects_bad_speed(rpm):
+    # A zero or negative speed used to be ignored silently, leaving l10_hours None
+    with pytest.raises(ValueError, match="speed_rpm"):
+        bearing_life.bearing_l10_life(10000, 2000, speed_rpm=rpm)
+
+
+@pytest.mark.parametrize("C, P", [(float("nan"), 2000), (10000, float("inf")), (10000, float("nan"))])
+def test_bearing_l10_rejects_non_finite_loads(C, P):
+    with pytest.raises(ValueError, match="finite"):
+        bearing_life.bearing_l10_life(C, P)
+
+
+def test_required_rating_rejects_non_finite_target():
+    with pytest.raises(ValueError, match="target_l10_millions_rev"):
+        bearing_life.required_dynamic_load_rating(2000, float("nan"))
 
 
 def test_bearing_l10_invalid_type_raises():
