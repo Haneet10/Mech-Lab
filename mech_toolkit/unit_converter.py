@@ -11,21 +11,28 @@ a new unit only means adding one conversion factor, not one factor
 per unit pair.
 """
 
+# Exact by definition: the international inch and pound (1959) and
+# standard gravity. Imperial factors below are built from these rather
+# than typed in rounded, so pairs like lbf*ft and lbf*in stay exactly 12x.
+_INCH_M = 0.0254
+_FOOT_M = 0.3048
+_LBF_N = 0.45359237 * 9.80665  # 4.4482216152605 N
+
 # Each dict maps unit name -> multiplier to reach the SI base unit.
 _LENGTH_TO_M = {
     "m": 1.0,
     "mm": 1e-3,
     "cm": 1e-2,
     "km": 1e3,
-    "in": 0.0254,
-    "ft": 0.3048,
+    "in": _INCH_M,
+    "ft": _FOOT_M,
     "yd": 0.9144,
 }
 
 _FORCE_TO_N = {
     "N": 1.0,
     "kN": 1e3,
-    "lbf": 4.4482216153,
+    "lbf": _LBF_N,
     "kgf": 9.80665,
 }
 
@@ -34,21 +41,21 @@ _STRESS_TO_PA = {
     "kPa": 1e3,
     "MPa": 1e6,
     "GPa": 1e9,
-    "psi": 6894.757293168,
-    "ksi": 6894757.293168,
+    "psi": _LBF_N / _INCH_M**2,
+    "ksi": 1e3 * _LBF_N / _INCH_M**2,
 }
 
 _TORQUE_TO_NM = {
     "N*m": 1.0,
     "kN*m": 1e3,
-    "lbf*ft": 1.3558179483,
-    "lbf*in": 0.1129848290,
+    "lbf*ft": _LBF_N * _FOOT_M,
+    "lbf*in": _LBF_N * _INCH_M,
 }
 
 _POWER_TO_W = {
     "W": 1.0,
     "kW": 1e3,
-    "hp": 745.6998716,
+    "hp": 550 * _LBF_N * _FOOT_M,  # mechanical horsepower, 550 ft*lbf/s
 }
 
 

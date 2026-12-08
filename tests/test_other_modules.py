@@ -161,6 +161,30 @@ def test_convert_unknown_unit_raises():
         unit_converter.convert_length(1, "furlong", "m")
 
 
+def test_force_conversions_match_exact_definitions():
+    # 1 lbf = 0.45359237 kg x 9.80665 m/s^2 (exact)
+    assert math.isclose(unit_converter.convert_force(1, "lbf", "N"), 4.4482216152605, rel_tol=1e-14)
+    assert math.isclose(unit_converter.convert_force(1, "kgf", "N"), 9.80665, rel_tol=1e-15)
+    assert math.isclose(unit_converter.convert_force(2.5, "kN", "N"), 2500, rel_tol=1e-15)
+
+
+def test_imperial_torque_units_are_exactly_twelve_to_one():
+    # The old rounded factors gave 12.0000000027 here
+    assert math.isclose(unit_converter.convert_torque(1, "lbf*ft", "lbf*in"), 12.0, rel_tol=1e-14)
+    assert math.isclose(unit_converter.convert_torque(100, "lbf*ft", "N*m"), 135.58179483314, rel_tol=1e-12)
+
+
+def test_ksi_is_a_thousand_psi():
+    assert math.isclose(unit_converter.convert_stress(1, "ksi", "psi"), 1000.0, rel_tol=1e-14)
+    assert math.isclose(unit_converter.convert_stress(1, "ksi", "MPa"), 6.894757293168361, rel_tol=1e-14)
+
+
+def test_power_conversions():
+    # mechanical horsepower = 550 ft*lbf/s
+    assert math.isclose(unit_converter.convert_power(1, "hp", "W"), 745.69987158227, rel_tol=1e-13)
+    assert math.isclose(unit_converter.convert_power(3, "kW", "W"), 3000, rel_tol=1e-15)
+
+
 # ---------------------------------------------------------------------
 # bearing_life.py
 # ---------------------------------------------------------------------
