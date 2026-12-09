@@ -63,23 +63,42 @@ def thermal_stress(expansion_coeff: float, elastic_modulus: float, delta_t: floa
 R_UNIVERSAL = 8.314462618  # J / (mol*K)
 
 
+def _require_positive(**values: float) -> None:
+    """Raise ValueError unless every value is a finite number greater than zero.
+
+    Absolute pressure, volume, amount of gas and absolute temperature are all
+    strictly positive, so a zero or negative input (often a temperature left
+    in degrees Celsius) is a mistake, not a valid state.
+    """
+    for name, value in values.items():
+        if not math.isfinite(value) or value <= 0:
+            hint = ""
+            if name == "temperature_k":
+                hint = " Convert Celsius to kelvin first (T + 273.15)."
+            raise ValueError(f"{name} must be a positive, finite number, got {value!r}.{hint}")
+
+
 def ideal_gas_pressure(volume: float, moles: float, temperature_k: float) -> float:
     """Solve for pressure (Pa) given volume (m^3), moles (mol), T (K)."""
+    _require_positive(volume=volume, moles=moles, temperature_k=temperature_k)
     return moles * R_UNIVERSAL * temperature_k / volume
 
 
 def ideal_gas_volume(pressure: float, moles: float, temperature_k: float) -> float:
     """Solve for volume (m^3) given pressure (Pa), moles (mol), T (K)."""
+    _require_positive(pressure=pressure, moles=moles, temperature_k=temperature_k)
     return moles * R_UNIVERSAL * temperature_k / pressure
 
 
 def ideal_gas_temperature(pressure: float, volume: float, moles: float) -> float:
     """Solve for temperature (K) given pressure (Pa), volume (m^3), moles (mol)."""
+    _require_positive(pressure=pressure, volume=volume, moles=moles)
     return pressure * volume / (moles * R_UNIVERSAL)
 
 
 def ideal_gas_moles(pressure: float, volume: float, temperature_k: float) -> float:
     """Solve for moles given pressure (Pa), volume (m^3), T (K)."""
+    _require_positive(pressure=pressure, volume=volume, temperature_k=temperature_k)
     return pressure * volume / (R_UNIVERSAL * temperature_k)
 
 

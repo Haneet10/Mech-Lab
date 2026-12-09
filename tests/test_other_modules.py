@@ -91,6 +91,30 @@ def test_ideal_gas_law_round_trip():
     assert math.isclose(computed_T, T, rel_tol=0.02)
 
 
+def test_ideal_gas_solvers_agree_with_each_other():
+    P, V, n, T = 250e3, 0.004, 0.37, 310.0
+    P = thermodynamics.ideal_gas_pressure(V, n, T)
+    assert math.isclose(thermodynamics.ideal_gas_volume(P, n, T), V, rel_tol=1e-12)
+    assert math.isclose(thermodynamics.ideal_gas_moles(P, V, T), n, rel_tol=1e-12)
+    assert math.isclose(thermodynamics.ideal_gas_temperature(P, V, n), T, rel_tol=1e-12)
+
+
+@pytest.mark.parametrize("call", [
+    lambda: thermodynamics.ideal_gas_pressure(0.0, 1.0, 300.0),
+    lambda: thermodynamics.ideal_gas_volume(101325.0, -1.0, 300.0),
+    lambda: thermodynamics.ideal_gas_temperature(101325.0, 0.02, float("nan")),
+    lambda: thermodynamics.ideal_gas_moles(float("inf"), 0.02, 300.0),
+])
+def test_ideal_gas_rejects_non_positive_inputs(call):
+    with pytest.raises(ValueError, match="positive, finite"):
+        call()
+
+
+def test_ideal_gas_hints_at_celsius_for_negative_temperature():
+    with pytest.raises(ValueError, match="kelvin"):
+        thermodynamics.ideal_gas_pressure(0.02, 1.0, -20.0)
+
+
 def test_conduction_heat_transfer():
     Q = thermodynamics.conduction_heat_transfer(
         thermal_conductivity=50, area=0.01, delta_t=100, thickness=0.005)
