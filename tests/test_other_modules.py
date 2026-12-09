@@ -79,6 +79,22 @@ def test_linear_thermal_expansion():
     assert math.isclose(dl, 12e-6 * 1.0 * 100, rel_tol=1e-9)
 
 
+def test_area_and_volume_expansion_match_exact_growth_to_first_order():
+    # A 50 mm aluminium cube heated 80 K: each side grows by (1 + alpha*dT),
+    # so the face grows by (1 + alpha*dT)^2 - 1 and the volume by ^3 - 1.
+    # The 2*alpha and 3*alpha rules drop only the second-order terms.
+    side, alpha, dT = 0.05, 23e-6, 80.0
+    growth = 1 + alpha * dT
+    dA = thermodynamics.area_thermal_expansion(side**2, alpha, dT)
+    dV = thermodynamics.volumetric_thermal_expansion(side**3, alpha, dT)
+    assert math.isclose(dA, 2 * alpha * side**2 * dT, rel_tol=1e-12)
+    assert math.isclose(dV, 3 * alpha * side**3 * dT, rel_tol=1e-12)
+    assert math.isclose(dA, side**2 * (growth**2 - 1), rel_tol=2 * alpha * dT)
+    assert math.isclose(dV, side**3 * (growth**3 - 1), rel_tol=2 * alpha * dT)
+    # Cooling shrinks by the same amount
+    assert math.isclose(thermodynamics.volumetric_thermal_expansion(side**3, alpha, -dT), -dV)
+
+
 def test_thermal_stress():
     stress = thermodynamics.thermal_stress(12e-6, 200e9, 50)
     assert math.isclose(stress, 200e9 * 12e-6 * 50, rel_tol=1e-9)
