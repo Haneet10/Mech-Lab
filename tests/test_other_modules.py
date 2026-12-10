@@ -155,6 +155,25 @@ def test_thermal_resistances_match_direct_heat_rates():
                         rel_tol=1e-12)
 
 
+@pytest.mark.parametrize("call", [
+    lambda: thermodynamics.conduction_heat_transfer(50.0, 0.01, 100.0, 0.0),
+    lambda: thermodynamics.conduction_heat_transfer(-50.0, 0.01, 100.0, 0.005),
+    lambda: thermodynamics.convection_heat_transfer(25.0, float("nan"), 40.0),
+    lambda: thermodynamics.thermal_resistance_conduction(0.005, 0.0, 0.01),
+    lambda: thermodynamics.thermal_resistance_convection(0.0, 1.0),
+])
+def test_heat_transfer_rejects_non_positive_properties(call):
+    # a zero thickness or area used to surface as ZeroDivisionError
+    with pytest.raises(ValueError, match="positive, finite"):
+        call()
+
+
+def test_heat_transfer_allows_negative_temperature_difference():
+    # heat flowing the other way is a valid state, not an input error
+    assert thermodynamics.conduction_heat_transfer(50.0, 0.01, -100.0, 0.005) < 0
+    assert thermodynamics.convection_heat_transfer(25.0, 0.5, -40.0) < 0
+
+
 def test_plane_wall_with_convection_in_series():
     # 10 mm steel plate (k = 50) with h = 25 on one face, 1 m^2, 80 K overall.
     # Series network: R_total = L/(kA) + 1/(hA) = 0.0002 + 0.04 = 0.0402 K/W

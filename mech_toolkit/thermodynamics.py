@@ -118,6 +118,8 @@ def conduction_heat_transfer(thermal_conductivity: float, area: float,
     thickness: material thickness in the direction of heat flow (m)
     Returns heat transfer rate Q in watts.
     """
+    _require_positive(thermal_conductivity=thermal_conductivity, area=area,
+                      thickness=thickness)
     return thermal_conductivity * area * delta_t / thickness
 
 
@@ -130,14 +132,17 @@ def convection_heat_transfer(convection_coeff: float, area: float, delta_t: floa
     delta_t: temperature difference between surface and fluid (K)
     Returns heat transfer rate Q in watts.
     """
+    _require_positive(convection_coeff=convection_coeff, area=area)
     return convection_coeff * area * delta_t
 
 
 def thermal_resistance_conduction(thickness: float, thermal_conductivity: float, area: float) -> float:
     """Conduction thermal resistance, R = L / (k * A), in K/W."""
+    _require_positive(thickness=thickness, thermal_conductivity=thermal_conductivity, area=area)
     return thickness / (thermal_conductivity * area)
 
 
 def thermal_resistance_convection(convection_coeff: float, area: float) -> float:
     """Convection thermal resistance, R = 1 / (h * A), in K/W."""
+    _require_positive(convection_coeff=convection_coeff, area=area)
     return 1.0 / (convection_coeff * area)
