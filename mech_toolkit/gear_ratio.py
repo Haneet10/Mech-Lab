@@ -9,7 +9,21 @@ ratio > 1 means the output turns slower than the input (a speed
 reducer), matching common usage in torque/speed gearbox specs.
 """
 
+import math
 from dataclasses import dataclass
+
+
+def _check_teeth(*teeth) -> None:
+    """Raise ValueError unless every tooth count is a positive whole number.
+
+    A gear cannot have 20.5 teeth, so a fractional or NaN count is almost
+    always a typo or a mixed-up argument (e.g. a module passed as teeth).
+    Whole-valued floats such as 20.0 are accepted.
+    """
+    for n in teeth:
+        is_number = isinstance(n, (int, float)) and not isinstance(n, bool)
+        if not is_number or not math.isfinite(n) or n != int(n) or n <= 0:
+            raise ValueError(f"Tooth counts must be positive integers, got {n!r}.")
 
 
 def gear_ratio(driver_teeth: int, driven_teeth: int) -> float:
@@ -17,8 +31,7 @@ def gear_ratio(driver_teeth: int, driven_teeth: int) -> float:
     Ratio of a single gear pair. > 1 = speed reduction (torque
     increase), < 1 = speed increase (torque reduction).
     """
-    if driver_teeth <= 0 or driven_teeth <= 0:
-        raise ValueError("Tooth counts must be positive integers.")
+    _check_teeth(driver_teeth, driven_teeth)
     return driven_teeth / driver_teeth
 
 
@@ -58,8 +71,7 @@ def pitch_diameter(module: float, teeth: int) -> float:
 def _check_geometry(module: float, *teeth: int) -> None:
     if module <= 0:
         raise ValueError("Gear module must be positive.")
-    if any(n <= 0 for n in teeth):
-        raise ValueError("Tooth counts must be positive integers.")
+    _check_teeth(*teeth)
 
 
 @dataclass

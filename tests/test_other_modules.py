@@ -23,6 +23,17 @@ def test_gear_ratio_reduction():
     assert math.isclose(gear_ratio.gear_ratio(20, 60), 3.0, rel_tol=1e-9)
 
 
+@pytest.mark.parametrize("teeth", [20.5, float("nan"), float("inf"), True, "20"])
+def test_gear_ratio_rejects_non_whole_teeth(teeth):
+    with pytest.raises(ValueError, match="positive integers"):
+        gear_ratio.gear_ratio(teeth, 60)
+
+
+def test_gear_ratio_accepts_whole_valued_floats():
+    # the playground hands JavaScript numbers across as floats
+    assert gear_ratio.gear_ratio(20.0, 60.0) == 3.0
+
+
 def test_gear_ratio_rejects_nonpositive_teeth():
     with pytest.raises(ValueError):
         gear_ratio.gear_ratio(0, 20)
