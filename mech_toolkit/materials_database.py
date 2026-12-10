@@ -18,6 +18,7 @@ certified material data sheet or mill cert, this database is for
 estimation and coursework use.
 """
 
+import difflib
 from dataclasses import dataclass
 
 
@@ -100,13 +101,16 @@ _MATERIALS = {
 def get_material(name: str) -> Material:
     """
     Look up a material by name (case-insensitive). Raises KeyError with
-    a helpful message if not found.
+    a helpful message if not found, leading with the closest name when the
+    input looks like a typo (e.g. "aluminium 6061-t6").
     """
     key = name.strip().lower()
     if key not in _MATERIALS:
+        close = difflib.get_close_matches(key, list(_MATERIALS), n=1, cutoff=0.8)
+        hint = f" Did you mean '{_MATERIALS[close[0]].name}'?" if close else ""
         available = ", ".join(m.name for m in _MATERIALS.values())
         raise KeyError(
-            f"Material '{name}' not found. Available materials: {available}"
+            f"Material '{name}' not found.{hint} Available materials: {available}"
         )
     return _MATERIALS[key]
 

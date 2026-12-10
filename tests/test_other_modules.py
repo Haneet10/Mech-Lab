@@ -317,6 +317,17 @@ def test_get_material_unknown_raises():
         materials_database.get_material("unobtainium")
 
 
+def test_get_material_suggests_the_closest_name_for_a_typo():
+    with pytest.raises(KeyError, match="Did you mean 'Aluminum 6061-T6'"):
+        materials_database.get_material("aluminium 6061-t6")
+
+
+def test_get_material_gives_no_suggestion_for_an_unrelated_name():
+    with pytest.raises(KeyError) as err:
+        materials_database.get_material("unobtainium")
+    assert "Did you mean" not in str(err.value)
+
+
 def test_list_materials_nonempty():
     materials = materials_database.list_materials()
     assert len(materials) > 5
