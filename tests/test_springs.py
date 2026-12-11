@@ -120,6 +120,22 @@ def test_rate_scales_with_d4_and_inverse_D3_Na():
     assert math.isclose(s.active_coils_for_rate(k0, 0.002, 0.016, 79e9), 10)
 
 
+def test_coils_for_rate_checks_geometry():
+    with pytest.raises(ValueError, match="larger than the wire"):
+        s.active_coils_for_rate(1000, 0.016, 0.002, 79e9)
+
+
+@pytest.mark.parametrize("k, Na, rho, msg", [
+    (0, 10, 7850, "rate"),
+    (-500, 10, 7850, "rate"),
+    (500, 0, 7850, "active coils"),
+    (500, 10, 0, "density"),
+])
+def test_surge_frequency_rejects_non_positive_inputs(k, Na, rho, msg):
+    with pytest.raises(ValueError, match=msg):
+        s.surge_frequency(k, 0.002, 0.016, Na, rho)
+
+
 @pytest.mark.parametrize("end, Nt, Ls, L0", [
     ("plain", 10, 11, 10 * 5 + 1),
     ("plain-ground", 11, 11, 11 * 5),

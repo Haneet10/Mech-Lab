@@ -164,6 +164,7 @@ def spring_rate(d: float, D: float, Na: float, G: float) -> float:
 
 def active_coils_for_rate(k: float, d: float, D: float, G: float) -> float:
     """Na that gives rate k (N/m): Na = d^4 G / (8 D^3 k)."""
+    spring_index(D, d)
     if k <= 0:
         raise ValueError("spring rate must be positive.")
     return d ** 4 * G / (8 * D ** 3 * k)
@@ -227,6 +228,13 @@ def surge_frequency(k: float, d: float, D: float, Na: float, density: float = ST
     Active-coil mass m = pi^2 d^2 D Na rho / 4; f = (1/2) sqrt(k / m) between two
     flat plates, (1/4) sqrt(k / m) with one end free.
     """
+    spring_index(D, d)
+    if k <= 0:
+        raise ValueError("spring rate must be positive.")
+    if Na <= 0:
+        raise ValueError("number of active coils must be positive.")
+    if density <= 0:
+        raise ValueError("wire density must be positive.")
     mass = math.pi ** 2 * d ** 2 * D * Na * density / 4
     return (0.25 if one_end_free else 0.5) * math.sqrt(k / mass)
 
