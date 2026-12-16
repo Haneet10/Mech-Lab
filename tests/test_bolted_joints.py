@@ -161,3 +161,14 @@ def test_helpful_errors(kwargs, msg):
     args.update(kwargs)
     with pytest.raises(ValueError, match=msg):
         bj.joint_analysis(**args)
+
+
+def test_torque_condition_names_are_checked():
+    th = bj.thread("M12")
+    assert math.isclose(bj.tightening_torque(1e4, th.d, "Lubricated"),
+                        bj.tightening_torque(1e4, th.d, 0.18))
+    with pytest.raises(ValueError, match="Unknown torque condition 'greased'"):
+        bj.preload_from_torque(50, th.d, "greased")
+    for bad in (0, -0.2, math.nan):
+        with pytest.raises(ValueError, match="positive number"):
+            bj.tightening_torque(1e4, th.d, bad)

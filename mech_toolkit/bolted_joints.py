@@ -104,11 +104,13 @@ class Thread:
 
 
 def thread(size: str) -> Thread:
+    """Metric coarse thread data for a size such as "M12" (Table 8-1), in SI units."""
     d, p, At, Ar, H = _lookup(METRIC_COARSE, size, "thread size")
     return Thread(size.upper(), d * 1e-3, p * 1e-3, At * 1e-6, Ar * 1e-6, H * 1e-3)
 
 
 def property_class(grade: str) -> dict:
+    """Proof, tensile, yield and endurance strengths of a metric grade such as "8.8", in Pa."""
     sp, sut, sy, se = _lookup(PROPERTY_CLASSES, grade, "property class")
     return {"Sp": sp * 1e6, "Sut": sut * 1e6, "Sy": sy * 1e6, "Se": se * 1e6}
 
@@ -218,14 +220,20 @@ def recommended_preload(At: float, Sp: float, reused: bool = True) -> float:
 
 
 def tightening_torque(Fi: float, d: float, K: float | str = 0.2) -> float:
-    """T = K Fi d (Eq. 8-27)."""
-    k = TORQUE_COEFFICIENTS[K] if isinstance(K, str) else K
-    return k * Fi * d
+    """T = K Fi d (Eq. 8-27). K is a number or a finish name from TORQUE_COEFFICIENTS."""
+    return _torque_coefficient(K) * Fi * d
 
 
 def preload_from_torque(T: float, d: float, K: float | str = 0.2) -> float:
-    k = TORQUE_COEFFICIENTS[K] if isinstance(K, str) else K
-    return T / (k * d)
+    """Preload a tightening torque produces, Fi = T / (K d) (Eq. 8-27 rearranged)."""
+    return T / (_torque_coefficient(K) * d)
+
+
+def _torque_coefficient(K: float | str) -> float:
+    k = _lookup(TORQUE_COEFFICIENTS, K, "torque condition") if isinstance(K, str) else K
+    if not (isinstance(k, (int, float)) and math.isfinite(k) and k > 0):
+        raise ValueError(f"Torque coefficient K must be a positive number, got {K!r}")
+    return k
 
 
 # ---------------------------------------------------------------------------
