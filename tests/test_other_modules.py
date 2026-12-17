@@ -55,6 +55,10 @@ def test_spur_geometry_from_module():
 
 @pytest.mark.parametrize("call", [
     lambda: gear_ratio.output_speed(1800, 0),
+    lambda: gear_ratio.output_speed(1800, float("nan")),
+    lambda: gear_ratio.output_torque(10, -3.0),
+    lambda: gear_ratio.output_torque(10, float("inf")),
+    lambda: gear_ratio.pitch_diameter(float("nan"), 30),
     lambda: gear_ratio.pitch_diameter(0, 30),
     lambda: gear_ratio.pitch_diameter(2.0, -5),
     lambda: gear_ratio.center_distance(-1.0, 20, 40),

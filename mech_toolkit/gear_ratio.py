@@ -35,10 +35,15 @@ def gear_ratio(driver_teeth: int, driven_teeth: int) -> float:
     return driven_teeth / driver_teeth
 
 
+def _check_ratio(ratio: float) -> None:
+    # "ratio <= 0" alone lets NaN through, and output_torque had no check at all.
+    if not math.isfinite(ratio) or ratio <= 0:
+        raise ValueError(f"Gear ratio must be a positive, finite number, got {ratio!r}.")
+
+
 def output_speed(input_speed_rpm: float, ratio: float) -> float:
     """Output speed (RPM) given input speed and overall gear ratio."""
-    if ratio <= 0:
-        raise ValueError("Gear ratio must be positive.")
+    _check_ratio(ratio)
     return input_speed_rpm / ratio
 
 
@@ -47,6 +52,7 @@ def output_torque(input_torque: float, ratio: float, efficiency: float = 1.0) ->
     Output torque given input torque, overall gear ratio, and
     mechanical efficiency (0 to 1, default 1.0 = ideal/lossless).
     """
+    _check_ratio(ratio)
     if not (0 < efficiency <= 1.0):
         raise ValueError("Efficiency must be between 0 (exclusive) and 1 (inclusive).")
     return input_torque * ratio * efficiency
@@ -69,8 +75,8 @@ def pitch_diameter(module: float, teeth: int) -> float:
 
 
 def _check_geometry(module: float, *teeth: int) -> None:
-    if module <= 0:
-        raise ValueError("Gear module must be positive.")
+    if not math.isfinite(module) or module <= 0:
+        raise ValueError(f"Gear module must be a positive, finite number, got {module!r}.")
     _check_teeth(*teeth)
 
 
