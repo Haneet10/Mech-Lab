@@ -77,3 +77,17 @@ def test_factor_of_safety():
 def test_unknown_end_condition():
     with pytest.raises(ValueError):
         cb.effective_length_factor("glued-on")
+
+
+@pytest.mark.parametrize("length", [0.0, -1.0, float("nan"), float("inf")])
+def test_column_rejects_bad_length(length):
+    # A negative or NaN length used to slip under the transition check and
+    # come back as a "johnson" result with a meaningless critical load.
+    with pytest.raises(ValueError, match="length"):
+        cb.column_critical_load(length, A, I)
+
+
+@pytest.mark.parametrize("load", [-5000.0, float("nan")])
+def test_column_rejects_bad_applied_load(load):
+    with pytest.raises(ValueError, match="applied_load"):
+        cb.column_critical_load(1.0, A, I, applied_load=load)

@@ -122,6 +122,16 @@ def column_critical_load(length: float, area: float, moment_of_inertia: float,
     end_condition: 'pinned-pinned', 'fixed-free', 'fixed-pinned', 'fixed-fixed'
     applied_load: optional axial load (N), enables factor of safety
     """
+    for name, value in (("length", length), ("area", area),
+                        ("moment_of_inertia", moment_of_inertia)):
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError(f"{name} must be a positive, finite number, got {value!r}.")
+    if applied_load is not None and (not math.isfinite(applied_load) or applied_load < 0):
+        raise ValueError(
+            f"applied_load must be a finite, non-negative axial load in N, got {applied_load!r}. "
+            "Enter compression as a positive number."
+        )
+
     mat = material if isinstance(material, Material) else get_material(material)
     E, Sy = mat.elastic_modulus, mat.yield_strength
 
