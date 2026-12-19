@@ -79,6 +79,12 @@ def test_factor_of_safety():
     assert stress_analysis.factor_of_safety(250e6, 0) == float("inf")
 
 
+def test_compressive_stress_gives_a_positive_factor_of_safety():
+    assert math.isclose(stress_analysis.factor_of_safety(250e6, -100e6), 2.5, rel_tol=1e-9)
+    assert stress_analysis.is_safe(250e6, -100e6)
+    assert not stress_analysis.is_safe(250e6, -300e6)
+
+
 def test_is_safe():
     assert stress_analysis.is_safe(250e6, 100e6)
     assert not stress_analysis.is_safe(250e6, 300e6)

@@ -165,12 +165,15 @@ def von_mises_stress_3d(sigma_1: float, sigma_2: float, sigma_3: float) -> float
 
 def factor_of_safety(yield_strength: float, applied_stress: float) -> float:
     """
-    Factor of safety = yield strength / applied (working) stress.
-    Returns float('inf') if the applied stress is zero.
+    Factor of safety = yield strength / |applied (working) stress|.
+
+    The sign of the stress only says tension or compression, so a compressive
+    -100 MPa has the same factor as +100 MPa against a symmetric yield
+    strength. Returns float('inf') if the applied stress is zero.
     """
     if applied_stress == 0:
         return float("inf")
-    return yield_strength / applied_stress
+    return yield_strength / abs(applied_stress)
 
 
 def is_safe(yield_strength: float, applied_stress: float, min_fos: float = 1.0) -> bool:
