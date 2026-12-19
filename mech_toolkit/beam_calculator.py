@@ -85,6 +85,11 @@ class BeamResult:
 # Cross-section helpers
 # ---------------------------------------------------------------------
 
+def _require_dimension(name: str, value: float) -> None:
+    if not (isinstance(value, (int, float)) and math.isfinite(value) and value > 0):
+        raise ValueError(f"{name} must be a positive, finite length in metres, got {value!r}.")
+
+
 def rectangular_section(width: float, height: float):
     """
     Returns (I, c) for a solid rectangular cross section.
@@ -92,6 +97,8 @@ def rectangular_section(width: float, height: float):
     parallel to 'width' (i.e. 'height' is the dimension in the
     direction of bending).
     """
+    _require_dimension("width", width)
+    _require_dimension("height", height)
     I = width * height ** 3 / 12.0
     c = height / 2.0
     return I, c
@@ -99,13 +106,23 @@ def rectangular_section(width: float, height: float):
 
 def circular_section(diameter: float):
     """Returns (I, c) for a solid circular cross section."""
+    _require_dimension("diameter", diameter)
     I = math.pi * diameter ** 4 / 64.0
     c = diameter / 2.0
     return I, c
 
 
 def hollow_circular_section(outer_diameter: float, inner_diameter: float):
-    """Returns (I, c) for a hollow circular (tube) cross section."""
+    """Returns (I, c) for a hollow circular (tube) cross section.
+
+    An inner diameter of 0 gives the solid bar.
+    """
+    _require_dimension("outer_diameter", outer_diameter)
+    if not (math.isfinite(inner_diameter) and 0.0 <= inner_diameter < outer_diameter):
+        raise ValueError(
+            "inner_diameter must be at least 0 and smaller than outer_diameter "
+            f"({outer_diameter:g} m), got {inner_diameter!r}."
+        )
     I = math.pi * (outer_diameter ** 4 - inner_diameter ** 4) / 64.0
     c = outer_diameter / 2.0
     return I, c

@@ -33,6 +33,23 @@ def test_hollow_circular_section_properties():
     assert math.isclose(c, 0.025, rel_tol=1e-9)
 
 
+@pytest.mark.parametrize("call", [
+    lambda: beam_calculator.rectangular_section(0.0, 0.04),
+    lambda: beam_calculator.rectangular_section(0.02, -0.04),
+    lambda: beam_calculator.circular_section(float("nan")),
+    lambda: beam_calculator.hollow_circular_section(0.05, 0.05),
+    lambda: beam_calculator.hollow_circular_section(0.05, 0.06),
+    lambda: beam_calculator.hollow_circular_section(0.05, -0.01),
+])
+def test_sections_reject_impossible_dimensions(call):
+    with pytest.raises(ValueError):
+        call()
+
+
+def test_hollow_section_with_no_bore_is_the_solid_bar():
+    assert beam_calculator.hollow_circular_section(0.05, 0.0) == beam_calculator.circular_section(0.05)
+
+
 def test_cantilever_point_load_matches_hand_calc():
     # Hand calc: L=1m, P=1000N, rectangular 0.02 x 0.04 m section, steel E=200GPa
     length, load = 1.0, 1000.0
