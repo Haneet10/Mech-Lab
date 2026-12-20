@@ -10,6 +10,21 @@ parts, simple heat transfer estimates).
 import math
 
 
+def _require_size_and_finite(size_name: str, size: float, **values: float) -> None:
+    """Raise ValueError unless the original size is positive and every other
+    value is finite.
+
+    The expansion coefficient and temperature change may be negative (a few
+    materials shrink when heated, and parts cool as well as warm), but the
+    starting length, area or volume of a part must be greater than zero.
+    """
+    if not math.isfinite(size) or size <= 0:
+        raise ValueError(f"{size_name} must be a positive, finite number, got {size!r}.")
+    for name, value in values.items():
+        if not math.isfinite(value):
+            raise ValueError(f"{name} must be a finite number, got {value!r}.")
+
+
 # ---------------------------------------------------------------------
 # Thermal expansion
 # ---------------------------------------------------------------------
@@ -23,6 +38,8 @@ def linear_thermal_expansion(original_length: float, expansion_coeff: float,
     expansion_coeff: linear thermal expansion coefficient (1/K)
     delta_t: temperature change (K or C, same magnitude either way)
     """
+    _require_size_and_finite("original_length", original_length,
+                             expansion_coeff=expansion_coeff, delta_t=delta_t)
     return expansion_coeff * original_length * delta_t
 
 
@@ -32,6 +49,8 @@ def area_thermal_expansion(original_area: float, expansion_coeff: float,
     Change in area due to a temperature change: dA = 2*alpha * A0 * dT
     (area expansion coefficient is approximately 2x the linear one)
     """
+    _require_size_and_finite("original_area", original_area,
+                             expansion_coeff=expansion_coeff, delta_t=delta_t)
     return 2 * expansion_coeff * original_area * delta_t
 
 
@@ -41,6 +60,8 @@ def volumetric_thermal_expansion(original_volume: float, expansion_coeff: float,
     Change in volume due to a temperature change: dV = 3*alpha * V0 * dT
     (volumetric expansion coefficient is approximately 3x the linear one)
     """
+    _require_size_and_finite("original_volume", original_volume,
+                             expansion_coeff=expansion_coeff, delta_t=delta_t)
     return 3 * expansion_coeff * original_volume * delta_t
 
 

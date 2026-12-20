@@ -122,6 +122,28 @@ def test_ideal_gas_law_round_trip():
     assert math.isclose(computed_T, T, rel_tol=0.02)
 
 
+@pytest.mark.parametrize("call", [
+    lambda: thermodynamics.linear_thermal_expansion(0.0, 12e-6, 100),
+    lambda: thermodynamics.area_thermal_expansion(-0.01, 12e-6, 100),
+    lambda: thermodynamics.volumetric_thermal_expansion(float("nan"), 12e-6, 100),
+])
+def test_thermal_expansion_rejects_non_positive_size(call):
+    with pytest.raises(ValueError, match="positive, finite"):
+        call()
+
+
+def test_thermal_expansion_rejects_non_finite_coefficient_or_delta_t():
+    with pytest.raises(ValueError, match="expansion_coeff"):
+        thermodynamics.linear_thermal_expansion(1.0, float("inf"), 100)
+    with pytest.raises(ValueError, match="delta_t"):
+        thermodynamics.linear_thermal_expansion(1.0, 12e-6, float("nan"))
+
+
+def test_thermal_expansion_allows_cooling_and_negative_alpha():
+    assert thermodynamics.linear_thermal_expansion(1.0, 12e-6, -50) < 0
+    assert thermodynamics.linear_thermal_expansion(1.0, -0.5e-6, 50) < 0
+
+
 def test_ideal_gas_solvers_agree_with_each_other():
     P, V, n, T = 250e3, 0.004, 0.37, 310.0
     P = thermodynamics.ideal_gas_pressure(V, n, T)
