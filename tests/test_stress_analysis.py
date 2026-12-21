@@ -142,3 +142,32 @@ def test_hollow_shaft_polar_moment_matches_solid_minus_bore():
 def test_hollow_shaft_polar_moment_rejects_impossible_sections(outer, inner):
     with pytest.raises(ValueError):
         stress_analysis.hollow_shaft_polar_moment(outer, inner)
+
+
+def test_shaft_angle_of_twist_hand_calc():
+    # 500 N*m on a 1 m long, 40 mm steel shaft (G = 79.3 GPa):
+    # J = pi * 0.04^4 / 32 = 2.5133e-7 m^4, theta = T L / (G J) = 0.025087 rad
+    J = stress_analysis.solid_shaft_polar_moment(0.04)
+    theta = stress_analysis.shaft_angle_of_twist(500, 1.0, 79.3e9, J)
+    assert math.isclose(theta, 0.025087, rel_tol=1e-4)
+    # twist grows linearly with length
+    assert math.isclose(stress_analysis.shaft_angle_of_twist(500, 2.0, 79.3e9, J), 2 * theta, rel_tol=1e-12)
+
+
+def test_general_shear_formula_matches_rectangle_at_neutral_axis():
+    # At the neutral axis of a b x h rectangle, Q = b*(h/2)*(h/4) and t = b,
+    # so V Q / (I t) must reduce to the 1.5 V / A shortcut.
+    V, b, h = 12e3, 0.04, 0.10
+    Q = b * (h / 2) * (h / 4)
+    I = b * h ** 3 / 12
+    general = stress_analysis.transverse_shear_stress(V, Q, I, b)
+    assert math.isclose(general, stress_analysis.rectangular_max_shear_stress(V, b, h), rel_tol=1e-12)
+
+
+def test_von_mises_3d_matches_plane_stress_form():
+    # With sigma_3 = 0 the principal form must equal the plane-stress form.
+    r = stress_analysis.principal_stresses(80e6, -20e6, 30e6)
+    vm3 = stress_analysis.von_mises_stress_3d(r.sigma_1, r.sigma_2, 0.0)
+    assert math.isclose(vm3, stress_analysis.von_mises_stress(80e6, -20e6, 30e6), rel_tol=1e-12)
+    # hydrostatic stress causes no distortion
+    assert stress_analysis.von_mises_stress_3d(-50e6, -50e6, -50e6) == 0.0
