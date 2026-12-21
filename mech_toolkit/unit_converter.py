@@ -69,22 +69,52 @@ def _convert_through_base(value: float, from_unit: str, to_unit: str, table: dic
 
 
 def convert_length(value: float, from_unit: str, to_unit: str) -> float:
+    """
+    Convert a length between units. Unit names are case-sensitive.
+
+    Units: m, mm, cm, km, in, ft, yd
+    Example: convert_length(250, "mm", "in")  # 9.8425...
+    """
     return _convert_through_base(value, from_unit, to_unit, _LENGTH_TO_M, "length")
 
 
 def convert_force(value: float, from_unit: str, to_unit: str) -> float:
+    """
+    Convert a force between units. Unit names are case-sensitive.
+
+    Units: N, kN, lbf, kgf
+    Example: convert_force(1, "kN", "lbf")  # 224.81...
+    """
     return _convert_through_base(value, from_unit, to_unit, _FORCE_TO_N, "force")
 
 
 def convert_stress(value: float, from_unit: str, to_unit: str) -> float:
+    """
+    Convert a stress between units. Unit names are case-sensitive.
+
+    Units: Pa, kPa, MPa, GPa, psi, ksi
+    Example: convert_stress(36, "ksi", "MPa")  # 248.21...
+    """
     return _convert_through_base(value, from_unit, to_unit, _STRESS_TO_PA, "stress")
 
 
 def convert_torque(value: float, from_unit: str, to_unit: str) -> float:
+    """
+    Convert a torque between units. Unit names are case-sensitive.
+
+    Units: N*m, kN*m, lbf*ft, lbf*in
+    Example: convert_torque(50, "lbf*ft", "N*m")  # 67.79...
+    """
     return _convert_through_base(value, from_unit, to_unit, _TORQUE_TO_NM, "torque")
 
 
 def convert_power(value: float, from_unit: str, to_unit: str) -> float:
+    """
+    Convert a power between units. Unit names are case-sensitive.
+
+    Units: W, kW, hp (mechanical, 550 ft*lbf/s)
+    Example: convert_power(1, "hp", "kW")  # 0.7457...
+    """
     return _convert_through_base(value, from_unit, to_unit, _POWER_TO_W, "power")
 
 
