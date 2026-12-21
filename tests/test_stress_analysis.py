@@ -3,6 +3,8 @@ Tests for stress_analysis.py.
 """
 
 import math
+
+import pytest
 import sys
 import os
 
@@ -126,3 +128,17 @@ def test_principal_angle_points_at_sigma_1_in_every_quadrant():
         r = stress_analysis.principal_stresses(sx, sy, txy)
         assert math.isclose(_normal_stress_on_plane(sx, sy, txy, r.angle_principal_deg),
                             r.sigma_1, rel_tol=1e-9, abs_tol=1e-3)
+
+
+def test_hollow_shaft_polar_moment_matches_solid_minus_bore():
+    J = stress_analysis.hollow_shaft_polar_moment(0.05, 0.03)
+    expected = stress_analysis.solid_shaft_polar_moment(0.05) - stress_analysis.solid_shaft_polar_moment(0.03)
+    assert math.isclose(J, expected, rel_tol=1e-12)
+    assert stress_analysis.hollow_shaft_polar_moment(0.05, 0) == stress_analysis.solid_shaft_polar_moment(0.05)
+
+
+@pytest.mark.parametrize("outer, inner", [(0.03, 0.05), (0.05, 0.05), (0.05, -0.01),
+                                          (0, 0), (float("nan"), 0.01)])
+def test_hollow_shaft_polar_moment_rejects_impossible_sections(outer, inner):
+    with pytest.raises(ValueError):
+        stress_analysis.hollow_shaft_polar_moment(outer, inner)

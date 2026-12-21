@@ -87,7 +87,19 @@ def solid_shaft_polar_moment(diameter: float) -> float:
 
 
 def hollow_shaft_polar_moment(outer_diameter: float, inner_diameter: float) -> float:
-    """Polar moment of area, J, for a hollow circular shaft."""
+    """
+    Polar moment of area, J, for a hollow circular shaft.
+
+    The bore must be smaller than the outside diameter; an inner diameter
+    of zero gives the solid-shaft value.
+    """
+    if not (math.isfinite(outer_diameter) and outer_diameter > 0):
+        raise ValueError(f"outer_diameter must be a positive, finite number, got {outer_diameter!r}.")
+    if not (math.isfinite(inner_diameter) and 0 <= inner_diameter < outer_diameter):
+        raise ValueError(
+            f"inner_diameter must be at least 0 and smaller than outer_diameter "
+            f"({outer_diameter!r}), got {inner_diameter!r}."
+        )
     return math.pi * (outer_diameter ** 4 - inner_diameter ** 4) / 32.0
 
 
