@@ -69,22 +69,67 @@ def _convert_through_base(value: float, from_unit: str, to_unit: str, table: dic
 
 
 def convert_length(value: float, from_unit: str, to_unit: str) -> float:
+    """
+    Convert a length between units. Unit names are case-sensitive.
+
+    Units: m, mm, cm, km, in, ft, yd.
+    Raises ValueError for a unit not in that list.
+
+    >>> round(convert_length(12, "in", "ft"), 12)
+    1.0
+    """
     return _convert_through_base(value, from_unit, to_unit, _LENGTH_TO_M, "length")
 
 
 def convert_force(value: float, from_unit: str, to_unit: str) -> float:
+    """
+    Convert a force between units. Unit names are case-sensitive.
+
+    Units: N, kN, lbf, kgf.
+    Raises ValueError for a unit not in that list.
+
+    >>> round(convert_force(1, "lbf", "N"), 4)
+    4.4482
+    """
     return _convert_through_base(value, from_unit, to_unit, _FORCE_TO_N, "force")
 
 
 def convert_stress(value: float, from_unit: str, to_unit: str) -> float:
+    """
+    Convert a stress or pressure between units. Unit names are case-sensitive.
+
+    Units: Pa, kPa, MPa, GPa, psi, ksi.
+    Raises ValueError for a unit not in that list.
+
+    >>> round(convert_stress(36, "ksi", "MPa"), 1)
+    248.2
+    """
     return _convert_through_base(value, from_unit, to_unit, _STRESS_TO_PA, "stress")
 
 
 def convert_torque(value: float, from_unit: str, to_unit: str) -> float:
+    """
+    Convert a torque between units. Unit names are case-sensitive.
+
+    Units: N*m, kN*m, lbf*ft, lbf*in.
+    Raises ValueError for a unit not in that list.
+
+    >>> round(convert_torque(1, "lbf*ft", "lbf*in"), 12)
+    12.0
+    """
     return _convert_through_base(value, from_unit, to_unit, _TORQUE_TO_NM, "torque")
 
 
 def convert_power(value: float, from_unit: str, to_unit: str) -> float:
+    """
+    Convert a power between units. Unit names are case-sensitive.
+
+    Units: W, kW, hp (mechanical, 550 ft*lbf/s).
+    Raises ValueError for a unit not in that list.
+
+    >>> round(convert_power(1, "hp", "W"), 1)
+    745.7
+    """
     return _convert_through_base(value, from_unit, to_unit, _POWER_TO_W, "power")
 
 
