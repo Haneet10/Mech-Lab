@@ -124,6 +124,9 @@ class PrincipalStressResult:
 def principal_stresses(sigma_x: float, sigma_y: float, tau_xy: float) -> PrincipalStressResult:
     """
     2D (plane stress) principal stresses from Mohr's circle relations.
+
+    angle_principal_deg is the rotation from the x axis to the direction
+    of sigma_1 (counter-clockwise positive).
     """
     avg = (sigma_x + sigma_y) / 2.0
     radius = math.sqrt(((sigma_x - sigma_y) / 2.0) ** 2 + tau_xy ** 2)
@@ -132,10 +135,10 @@ def principal_stresses(sigma_x: float, sigma_y: float, tau_xy: float) -> Princip
     sigma_2 = avg - radius
     max_shear = radius
 
-    if sigma_x == sigma_y:
-        angle_rad = math.pi / 4.0 if tau_xy != 0 else 0.0
-    else:
-        angle_rad = 0.5 * math.atan2(2 * tau_xy, (sigma_x - sigma_y))
+    # atan2 keeps the quadrant, so theta_p always points at sigma_1,
+    # including the equal-normal-stress case where it is +/-45 degrees
+    # depending on the sign of tau_xy.
+    angle_rad = 0.5 * math.atan2(2 * tau_xy, (sigma_x - sigma_y))
     angle_deg = math.degrees(angle_rad)
 
     return PrincipalStressResult(sigma_1, sigma_2, max_shear, angle_deg)

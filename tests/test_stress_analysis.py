@@ -105,3 +105,24 @@ def test_general_plane_stress_hand_calc():
     assert math.isclose(vm, 105.357e6, rel_tol=1e-5)
     # the invariant form and the principal form agree
     assert math.isclose(vm, math.sqrt(r.sigma_1 ** 2 - r.sigma_1 * r.sigma_2 + r.sigma_2 ** 2), rel_tol=1e-12)
+
+
+def _normal_stress_on_plane(sx, sy, txy, theta_deg):
+    t = math.radians(theta_deg)
+    return (sx + sy) / 2 + (sx - sy) / 2 * math.cos(2 * t) + txy * math.sin(2 * t)
+
+
+def test_principal_angle_points_at_sigma_1_for_negative_pure_shear():
+    # Pure shear with tau_xy < 0: sigma_1 acts at -45 deg, not +45 deg.
+    r = stress_analysis.principal_stresses(0, 0, -50e6)
+    assert math.isclose(r.angle_principal_deg, -45.0, rel_tol=1e-12)
+    assert math.isclose(_normal_stress_on_plane(0, 0, -50e6, r.angle_principal_deg),
+                        r.sigma_1, rel_tol=1e-12)
+
+
+def test_principal_angle_points_at_sigma_1_in_every_quadrant():
+    for sx, sy, txy in [(80e6, -20e6, 30e6), (-20e6, 80e6, 30e6),
+                        (-20e6, 80e6, -30e6), (10e6, 10e6, 25e6), (40e6, 40e6, 0)]:
+        r = stress_analysis.principal_stresses(sx, sy, txy)
+        assert math.isclose(_normal_stress_on_plane(sx, sy, txy, r.angle_principal_deg),
+                            r.sigma_1, rel_tol=1e-9, abs_tol=1e-3)
