@@ -359,6 +359,17 @@ def test_list_materials_nonempty():
     assert len(materials) > 5
 
 
+def test_every_built_in_material_is_physically_consistent():
+    # Guards the handbook table against unit slips (MPa typed as Pa, a
+    # modulus in GPa) and swapped yield/ultimate columns.
+    for m in materials_database.list_materials():
+        assert 1e9 <= m.elastic_modulus <= 500e9, m.name
+        assert 0 < m.yield_strength <= m.ultimate_strength, m.name
+        assert 500 <= m.density <= 25000, m.name
+        assert 0 < m.poisson_ratio < 0.5, m.name
+        assert 0 < m.thermal_expansion < 300e-6, m.name
+
+
 def test_add_material():
     custom = materials_database.Material(
         "Test Alloy X", "Experimental", 100e9, 200e6, 250e6, 5000, 0.30, 15e-6
