@@ -19,6 +19,7 @@ estimation and coursework use.
 """
 
 import difflib
+import math
 from dataclasses import dataclass
 
 
@@ -121,5 +122,33 @@ def list_materials() -> list:
 
 
 def add_material(material: Material) -> None:
-    """Add or override a material entry at runtime."""
+    """
+    Add or override a material entry at runtime.
+
+    Raises ValueError if the name is blank, a property is not a positive
+    finite number, yield exceeds ultimate strength, or Poisson's ratio
+    falls outside (-1, 0.5), so a bad entry fails here rather than
+    deep inside a stress or deflection calculation.
+    """
+    if not material.name.strip():
+        raise ValueError("Material name must not be blank.")
+    for field in ("elastic_modulus", "yield_strength", "ultimate_strength", "density"):
+        value = getattr(material, field)
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError(
+                f"{material.name}: {field} must be a positive, finite number "
+                f"in SI units, got {value!r}."
+            )
+    if material.yield_strength > material.ultimate_strength:
+        raise ValueError(
+            f"{material.name}: yield strength ({material.yield_strength:g} Pa) "
+            f"exceeds ultimate strength ({material.ultimate_strength:g} Pa)."
+        )
+    if not -1.0 < material.poisson_ratio < 0.5:
+        raise ValueError(
+            f"{material.name}: Poisson's ratio must lie between -1 and 0.5, "
+            f"got {material.poisson_ratio!r}."
+        )
+    if not math.isfinite(material.thermal_expansion):
+        raise ValueError(f"{material.name}: thermal_expansion must be finite.")
     _MATERIALS[material.name.strip().lower()] = material

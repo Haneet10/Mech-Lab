@@ -379,6 +379,26 @@ def test_add_material():
     assert fetched.yield_strength == 200e6
 
 
+@pytest.mark.parametrize("overrides", [
+    {"name": "  "},
+    {"elastic_modulus": 0},
+    {"yield_strength": -1e6},
+    {"density": float("nan")},
+    {"yield_strength": 300e6, "ultimate_strength": 250e6},
+    {"poisson_ratio": 0.5},
+    {"thermal_expansion": float("inf")},
+])
+def test_add_material_rejects_inconsistent_properties(overrides):
+    fields = dict(name="Bad Alloy", category="Experimental", elastic_modulus=100e9,
+                  yield_strength=200e6, ultimate_strength=250e6, density=5000,
+                  poisson_ratio=0.30, thermal_expansion=15e-6)
+    fields.update(overrides)
+    with pytest.raises(ValueError):
+        materials_database.add_material(materials_database.Material(**fields))
+    with pytest.raises(KeyError):
+        materials_database.get_material("Bad Alloy")
+
+
 def test_life_exponent_ball_and_roller():
     assert bearing_life.life_exponent("ball") == 3.0
     assert math.isclose(bearing_life.life_exponent(" Roller "), 10.0 / 3.0)
