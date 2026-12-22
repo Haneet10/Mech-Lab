@@ -322,6 +322,14 @@ def test_bearing_l10_invalid_type_raises():
         bearing_life.bearing_l10_life(10000, 2000, bearing_type="square")
 
 
+@pytest.mark.parametrize("kind", [3, None, 10 / 3])
+def test_bearing_type_must_be_a_name_not_an_exponent(kind):
+    # Passing the exponent itself (3 or 10/3) used to fail with an
+    # AttributeError from str.lower() instead of saying what was expected.
+    with pytest.raises(TypeError, match="'ball' or 'roller'"):
+        bearing_life.bearing_l10_life(10000, 2000, bearing_type=kind)
+
+
 def test_required_dynamic_load_rating_round_trip():
     C = bearing_life.required_dynamic_load_rating(equivalent_load=2000, target_l10_millions_rev=125, bearing_type="ball")
     result = bearing_life.bearing_l10_life(C, 2000, bearing_type="ball")

@@ -32,6 +32,10 @@ def life_exponent(bearing_type: str) -> float:
     Load-life exponent p from ISO 281: 3 for ball bearings (point
     contact) and 10/3 for roller bearings (line contact).
     """
+    if not isinstance(bearing_type, str):
+        raise TypeError(
+            f"bearing_type must be the string 'ball' or 'roller', got {bearing_type!r}"
+        )
     kind = bearing_type.lower().strip()
     if kind == "ball":
         return 3.0
