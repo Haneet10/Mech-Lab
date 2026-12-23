@@ -148,9 +148,19 @@ def wahl_factor(C: float) -> float:
 
 
 def shear_stress(F: float, D: float, d: float, curvature: str = "bergstrasser") -> float:
-    """Peak torsional shear stress tau = K 8 F D / (pi d^3) at the coil's inner edge (Eq. 10-7)."""
+    """Peak torsional shear stress tau = K 8 F D / (pi d^3) at the coil's inner edge (Eq. 10-7).
+
+    ``curvature`` picks the stress-correction factor: "bergstrasser" (default)
+    or "wahl". Any other value raises ValueError rather than quietly falling
+    back to the default.
+    """
+    factors = {"bergstrasser": bergstrasser_factor, "wahl": wahl_factor}
+    key = curvature.strip().lower() if isinstance(curvature, str) else curvature
+    if key not in factors:
+        raise ValueError(
+            f"curvature must be 'bergstrasser' or 'wahl', got {curvature!r}.")
     C = spring_index(D, d)
-    K = wahl_factor(C) if curvature == "wahl" else bergstrasser_factor(C)
+    K = factors[key](C)
     return K * 8 * F * D / (math.pi * d ** 3)
 
 

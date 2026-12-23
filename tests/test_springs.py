@@ -226,3 +226,14 @@ def test_outside_diameter_flag_and_notes():
 def test_helpful_errors(kwargs, msg):
     with pytest.raises(ValueError, match=msg):
         s.spring_analysis(**kwargs)
+
+
+def test_shear_stress_curvature_choice():
+    D, d, F = 0.03, 0.003, 100.0
+    C = D / d
+    base = 8 * F * D / (math.pi * d ** 3)
+    assert math.isclose(s.shear_stress(F, D, d, "wahl"), s.wahl_factor(C) * base)
+    assert math.isclose(s.shear_stress(F, D, d, " Wahl"), s.wahl_factor(C) * base)
+    assert math.isclose(s.shear_stress(F, D, d), s.bergstrasser_factor(C) * base)
+    with pytest.raises(ValueError, match="curvature"):
+        s.shear_stress(F, D, d, "wall")
