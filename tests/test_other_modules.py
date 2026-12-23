@@ -115,6 +115,22 @@ def test_thermal_stress():
     assert math.isclose(stress, 200e9 * 12e-6 * 50, rel_tol=1e-9)
 
 
+def test_thermal_stress_follows_sign_of_delta_t():
+    assert thermodynamics.thermal_stress(12e-6, 200e9, -50) < 0
+    assert thermodynamics.thermal_stress(12e-6, 200e9, 0.0) == 0.0
+
+
+@pytest.mark.parametrize("call, name", [
+    (lambda: thermodynamics.thermal_stress(12e-6, 0.0, 50), "elastic_modulus"),
+    (lambda: thermodynamics.thermal_stress(12e-6, -200e9, 50), "elastic_modulus"),
+    (lambda: thermodynamics.thermal_stress(float("nan"), 200e9, 50), "expansion_coeff"),
+    (lambda: thermodynamics.thermal_stress(12e-6, 200e9, float("inf")), "delta_t"),
+])
+def test_thermal_stress_rejects_bad_inputs(call, name):
+    with pytest.raises(ValueError, match=name):
+        call()
+
+
 def test_ideal_gas_law_round_trip():
     P, V, n, T = 101325.0, 0.0224, 1.0, 273.15
     # Check PV = nRT roughly holds for one mole of gas at STP

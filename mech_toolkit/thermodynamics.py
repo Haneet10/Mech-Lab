@@ -73,7 +73,12 @@ def thermal_stress(expansion_coeff: float, elastic_modulus: float, delta_t: floa
 
     Positive delta_t (heating a constrained member) gives a positive
     (compressive, by convention here) stress magnitude.
+
+    The elastic modulus must be positive; the coefficient and temperature
+    change may be negative but must be finite.
     """
+    _require_size_and_finite("elastic_modulus", elastic_modulus,
+                             expansion_coeff=expansion_coeff, delta_t=delta_t)
     return elastic_modulus * expansion_coeff * delta_t
 
 
