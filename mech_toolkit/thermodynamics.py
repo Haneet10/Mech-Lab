@@ -132,6 +132,16 @@ def ideal_gas_moles(pressure: float, volume: float, temperature_k: float) -> flo
 # Heat transfer (steady state, simple 1D cases)
 # ---------------------------------------------------------------------
 
+def _require_finite_delta_t(delta_t: float) -> None:
+    """Raise ValueError if the temperature difference is NaN or infinite.
+
+    A negative difference is fine (heat flows the other way), but a NaN
+    would otherwise come back as a NaN heat rate with no hint why.
+    """
+    if not math.isfinite(delta_t):
+        raise ValueError(f"delta_t must be a finite number, got {delta_t!r}.")
+
+
 def conduction_heat_transfer(thermal_conductivity: float, area: float,
                               delta_t: float, thickness: float) -> float:
     """
@@ -146,6 +156,7 @@ def conduction_heat_transfer(thermal_conductivity: float, area: float,
     """
     _require_positive(thermal_conductivity=thermal_conductivity, area=area,
                       thickness=thickness)
+    _require_finite_delta_t(delta_t)
     return thermal_conductivity * area * delta_t / thickness
 
 
@@ -159,6 +170,7 @@ def convection_heat_transfer(convection_coeff: float, area: float, delta_t: floa
     Returns heat transfer rate Q in watts.
     """
     _require_positive(convection_coeff=convection_coeff, area=area)
+    _require_finite_delta_t(delta_t)
     return convection_coeff * area * delta_t
 
 

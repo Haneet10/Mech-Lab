@@ -227,6 +227,15 @@ def test_heat_transfer_allows_negative_temperature_difference():
     assert thermodynamics.convection_heat_transfer(25.0, 0.5, -40.0) < 0
 
 
+@pytest.mark.parametrize("call", [
+    lambda: thermodynamics.conduction_heat_transfer(50.0, 0.01, float("nan"), 0.005),
+    lambda: thermodynamics.convection_heat_transfer(25.0, 0.5, float("inf")),
+])
+def test_heat_transfer_rejects_non_finite_temperature_difference(call):
+    with pytest.raises(ValueError, match="delta_t must be a finite number"):
+        call()
+
+
 def test_plane_wall_with_convection_in_series():
     # 10 mm steel plate (k = 50) with h = 25 on one face, 1 m^2, 80 K overall.
     # Series network: R_total = L/(kA) + 1/(hA) = 0.0002 + 0.04 = 0.0402 K/W
