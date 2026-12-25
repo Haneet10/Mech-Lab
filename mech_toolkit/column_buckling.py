@@ -71,6 +71,12 @@ class BucklingResult:
         return "\n".join(lines)
 
 
+def _require_positive(name: str, value: float) -> None:
+    """Raise ValueError unless value is a finite number greater than zero."""
+    if not math.isfinite(value) or value <= 0:
+        raise ValueError(f"{name} must be a positive, finite number, got {value!r}.")
+
+
 def effective_length_factor(end_condition: str) -> float:
     """Return K for an end condition name, e.g. 'pinned-pinned' or 'fixed-free'."""
     key = end_condition.strip().lower()
@@ -84,21 +90,25 @@ def effective_length_factor(end_condition: str) -> float:
 
 def radius_of_gyration(moment_of_inertia: float, area: float) -> float:
     """r = sqrt(I / A), using the weak-axis I (the column buckles about it)."""
-    if moment_of_inertia <= 0 or area <= 0:
-        raise ValueError("moment_of_inertia and area must be positive.")
+    _require_positive("moment_of_inertia", moment_of_inertia)
+    _require_positive("area", area)
     return math.sqrt(moment_of_inertia / area)
 
 
 def euler_critical_load(elastic_modulus: float, moment_of_inertia: float,
                         length: float, k: float = 1.0) -> float:
     """Euler buckling load: P_cr = pi^2 * E * I / (K * L)^2."""
-    if length <= 0 or k <= 0:
-        raise ValueError("length and k must be positive.")
+    for name, value in (("elastic_modulus", elastic_modulus),
+                        ("moment_of_inertia", moment_of_inertia),
+                        ("length", length), ("k", k)):
+        _require_positive(name, value)
     return math.pi ** 2 * elastic_modulus * moment_of_inertia / (k * length) ** 2
 
 
 def transition_slenderness_ratio(elastic_modulus: float, yield_strength: float) -> float:
     """(KL/r)_t = sqrt(2 * pi^2 * E / Sy). Above this, Euler applies."""
+    _require_positive("elastic_modulus", elastic_modulus)
+    _require_positive("yield_strength", yield_strength)
     return math.sqrt(2.0 * math.pi ** 2 * elastic_modulus / yield_strength)
 
 
@@ -124,8 +134,7 @@ def column_critical_load(length: float, area: float, moment_of_inertia: float,
     """
     for name, value in (("length", length), ("area", area),
                         ("moment_of_inertia", moment_of_inertia)):
-        if not math.isfinite(value) or value <= 0:
-            raise ValueError(f"{name} must be a positive, finite number, got {value!r}.")
+        _require_positive(name, value)
     if applied_load is not None and (not math.isfinite(applied_load) or applied_load < 0):
         raise ValueError(
             f"applied_load must be a finite, non-negative axial load in N, got {applied_load!r}. "

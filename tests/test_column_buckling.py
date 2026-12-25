@@ -79,6 +79,20 @@ def test_unknown_end_condition():
         cb.effective_length_factor("glued-on")
 
 
+@pytest.mark.parametrize("call, name", [
+    (lambda: cb.radius_of_gyration(float("nan"), A), "moment_of_inertia"),
+    (lambda: cb.radius_of_gyration(I, -A), "area"),
+    (lambda: cb.euler_critical_load(200e9, I, float("nan")), "length"),
+    (lambda: cb.euler_critical_load(-200e9, I, 1.0), "elastic_modulus"),
+    (lambda: cb.transition_slenderness_ratio(200e9, 0.0), "yield_strength"),
+])
+def test_helpers_reject_bad_inputs(call, name):
+    # NaN slipped past the old "<= 0" checks, and a zero yield strength
+    # crashed with ZeroDivisionError instead of naming the bad input.
+    with pytest.raises(ValueError, match=name):
+        call()
+
+
 @pytest.mark.parametrize("length", [0.0, -1.0, float("nan"), float("inf")])
 def test_column_rejects_bad_length(length):
     # A negative or NaN length used to slip under the transition check and
